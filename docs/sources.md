@@ -1,0 +1,42 @@
+# Sources
+
+What each source is, how it is read, and which fields a read actually returns. Probed 2026-12-02 to 2026-12-24; re-probe before trusting a field that has changed.
+
+## Coffee roasters — 22 shops, six platform adapters
+
+**Nuvemshop** — Sydra, Veraz, Kafé, Bixo, Cafezices, Elizabete, No Name, Royalty, Astral, Ayó (10). The store's `/.well-known/ucp` names the live endpoint, `https://ucp.tiendanube.com/stores/<store-id>/mcp`; the `/api/ucp/mcp` path that `/agents.md` names 404s on every store probed. No auth, no `UCP-Version` header. The reply arrives twice: read `structuredContent`, not the JSON string in `content[0].text`. `search_catalog` returns `products[]` with `id`, `handle`, `url`, `title`, `description.plain`, `price_range{min,max}`, `media[]`, `variants[{id, title, sku, price{amount,currency}, availability, options}]`; prices are integer cents with a currency. No list price and no category or collection field on any store (`compare_at`, `list_price`, `original_price`, `regular_price`, `was_price`, `category`, `collection` all empty); category comes from the store's own collection pages, which the sitemap enumerates; a declared list price exists only on the rendered product page, in the instalment row, unlabelled. Traps: a variant is a pack size (Bixo's Vira-lata Caramelo carries 250 g at R$ 68,90 and 1 kg at R$ 189,90 in one record); the same pack is sometimes sold twice (Bixo 1 kg: R$ 189,90 as a variant, R$ 155,72 as its own product); a club price is not a price fact (Veroo prints R$ 42,90 / R$ 38,61 com clube); Ayó's collection card prints an empty struck-price slot as R$ 59,90 · R$ 0,00 · 0% OFF, so a scraped list price of R$ 0,00 means no discount; a store's read is scoped to its coffee collection, not the catalogue.
+
+**Shopify** — Prosperium, Cafellow, Dropit, Velvy. `GET /products.json`: `compare_at_price` beside `price`, so a declared list price is in the payload. Prosperium's endpoint refused one client; confirm from the Homelab.
+
+**WooCommerce** — Unique. `GET /wp-json/wc/store/v1/products`: `prices.price`, `prices.regular_price`, `on_sale`.
+
+**VTEX** — Muffato, Festval, both supermarkets. `GET /api/catalog_system/pub/products/search` on the VTEX host (`muffatosupermercados.vtexcommercestable.com.br`; Festval account `meufestval` on `festval.com.br`): `Price`, `ListPrice`, `PriceWithoutDiscount`, `categories`, `productClusters`, plain JSON, no browser. Traps: `unitMultiplier` makes `Price` and `FullSellingPrice` different units (pão francês 14.99 per kg against 1.19 per 80 g unit); sampled items report `AvailableQuantity: 0, IsAvailable: false` — regionalization, so availability needs a sales channel or a postal code before it means anything; `www.muffato.com.br/api/...` 404s and redirects to the storefront.
+
+**Loja Integrada** — Dora: `GET /sitemap/product-1.xml` for product URLs then the page; no documented public JSON, no declared list price.
+
+**Tray** — Fuzz: product pages; `/sitemap.xml` declared in robots, `/pricing/*` disallowed. Rendered only — the page carried "13% OFF" beside R$ 45,00 / R$ 39,00.
+
+**Wix** — Certo: JS-rendered product pages only.
+
+**Custom** — Manifesto (`/loja/cafes`, `/produto/{slug}`, `/sitemap.xml`), Veroo (`/loja/...`, `/api/files/...`), coffee&joy (`/store/categorias/...`): one adapter each.
+
+**Unreachable** — Dude: both host forms failed to fetch.
+
+**Condor** (supermarket, platform unknown): `/produtos/` and `/categorias/` allowed, `/*?*` disallowed, has a sitemap.
+
+## Property portals — five, two readable
+
+**Chaves na Mão** — plain HTTP. Result pages `/apartamentos-a-venda/pr-curitiba/<bairro>/`, 40 cards a page, paged by `?pg=N`; robots.txt disallows every query string, waived for this watcher. The bairro heading declares its total (3,721 in Água Verde on 2026-12-24; `?pg=95` answers). Cards: street + number or `Localização aproximada`, area, rooms, baths, parking, price, condominium fee. The result URL has no price or area filter — room count (`/2-quartos`) and street (`/bairros/<street-slug>`) path facets exist — so price and area filter locally. An unauthenticated MCP at `/api/mcp/` and `GET /.well-known/search?q=` (15 Markdown results) exist but are search-shaped and carry no condominium fee, street number or list price; the MCP caps at 400 results with no total.
+
+**UNA / PipeImob** — plain HTTP, server-rendered. Bairro pages `?pagina=N`, 24 cards a page, total declared in the heading (87 in Água Verde). Price and area filters go in the query string — `precoMin`, `precoMax`, `areaMin`, `areaMax`, `quartos`, AND-combined — and the declared total reflects the filter. Detail `/imovel/<slug>-<id>` adds the street name (no number), condominium fee and IPTU. The only declared old price found anywhere: an `Imóvel com desconto` badge with a struck old price on the card. The portal's own Ref is the only reliable key: the same Ref renders R$ 749.000 on one broker domain and R$ 720.000 struck over R$ 749.000 on another.
+
+**VivaReal** — not a v1 source. Path-only result pages `/venda/parana/curitiba/bairros/<bairro>/apartamento_residencial`; the GLUE API (`glue-api.vivareal.com/v2/listings`) answers 403 as `text/html` even with `x-domain` set.
+
+**Zap** — not a v1 source; same GLUE family and card grammar as VivaReal.
+
+**Imovelweb** — not a v1 source; `/apartamentos-venda-<bairro>-curitiba.html`, robots allows paging to page 5 only.
+
+## Traps that apply everywhere
+
+- No used apartment listing publishes a declared list price except PipeImob's badge; a development's `A partir de` card is a floor price, not a listing's list price, and is dropped at the adapter.
+- One listing, many sites: the PipeImob network duplicates every listing across broker domains at prices that are not identical.
