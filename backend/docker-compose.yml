@@ -1,0 +1,11 @@
+services:
+  mysql:
+    image: mysql:26.10
+    restart: always
+    environment:
+      - MYSQL_ALLOW_EMPTY_PASSWORD=yes
+      - MYSQL_DATABASE=olheidor
+    ports:
+      - "${MYSQL__PORT:-8162}:3306"
+    volumes:
+      - ./mysql/init.sql:/docker-entrypoint-initdb.d/init.sql

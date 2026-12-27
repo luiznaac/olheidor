@@ -1,0 +1,38 @@
+# Propagation manifest copied at creation from the scaffold's manifest: `entries` maps each
+# watched path to owned | pinned | merge | judgment. The lane's lineage (source, applied,
+# allow) lives in the sibling sentinel under .salgadinhos/.
+entries:
+  .env.example: judgment
+  docker-compose.yml: judgment
+  .pre-commit-config.yaml: judgment
+  AGENTS.md: judgment
+  docs/code-map.md: judgment
+  README.md: judgment
+  CONTEXT.md: judgment
+  docs/observability.md: owned
+  CODING_STANDARDS.md: owned
+  src/olheidor/application/telemetry.py: owned
+  src/olheidor/usecase/commons/request_context.py: owned
+  src/olheidor/usecase/commons/logging.py: owned
+  src/olheidor/usecase/health/telemetry.py: owned
+  src/olheidor/httpapi/configuration/telemetry.py: owned
+  src/olheidor/application/settings.py: judgment
+  src/olheidor/application/container.py: judgment
+  src/olheidor/application/boot.py: judgment
+  src/olheidor/httpapi/configuration/server.py: judgment
+  src/olheidor/httpapi/controller/health_controller.py: judgment
+  src/olheidor/gateway/configuration/http_client.py: judgment
+  tests/unit/test_telemetry.py: judgment
+  tests/unit/test_logging_bridge.py: judgment
+  tests/unit/test_health_telemetry.py: judgment
+  tests/unit/test_telemetry_http.py: judgment
+  tests/unit/test_architecture.py: judgment
+  tests/fixtures.py: judgment
+  tests/integration/test_telemetry_db.py: judgment
+  pyproject.toml:
+    class: merge
+    sections:
+      - tool.ruff
+      - tool.ruff.lint
+      - tool.mypy
+      - tool.importlinter

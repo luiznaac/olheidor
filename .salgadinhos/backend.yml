@@ -1,0 +1,9 @@
+# Lane lineage for the python scaffold: written at creation, advanced only by propagation.
+# `allow` records accepted divergences ({ entry, reason }).
+source: python
+lane: backend
+name: olheidor
+applied:
+  revision: 1
+  scaffold_sha: e9e596ad8675428f363f4bc8517fce79d32a844e
+allow: []
