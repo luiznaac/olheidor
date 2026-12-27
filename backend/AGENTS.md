@@ -133,7 +133,7 @@ uv run poe check      # lint, format, typecheck, contracts, unit tests
 uv run poe test       # all tests (integration needs Docker)
 ```
 
-Local dev: `docker compose up -d mysql` starts MySQL on host `3306` (or `$MYSQL__PORT`), then `uv run poe run` serves the API on `$HTTP_PORT` (default `8080`, reload in `dev`). `MYSQL__HOST`/`MYSQL__USER`/`MYSQL__PASSWORD`/`MYSQL__DATABASE` default in `settings.py`; a gitignored `.env` overrides them.
+Local dev: `docker compose up -d mysql` starts MySQL on host `8162` (or `$MYSQL__PORT`), `uv run poe migrate` applies the Alembic schema, then `uv run poe run` serves the API on `$HTTP_PORT` (default `8160`, reload in `dev`). `MYSQL__HOST`/`MYSQL__USER`/`MYSQL__PASSWORD`/`MYSQL__DATABASE` default in `settings.py`; a gitignored `.env` overrides them.
 
 Telemetry deploy: in a project's composed image, uvicorn runs with `--no-access-log` (metrics own per-request volume), and the process sets supervisord `stopwaitsecs=20` so the 10 s SDK flush on `Container.aclose()` completes. The Collector is infra-owned and is **not** shipped here; the prod deploy waits on the host Collector and the per-service env ticket. `TELEMETRY_CONSOLE=true` is the offline dev switch.
 

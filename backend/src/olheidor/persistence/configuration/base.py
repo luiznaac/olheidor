@@ -1,7 +1,8 @@
 """Declarative base for ORM entities.
 
-No tables yet. Add an entity here and a matching `CREATE TABLE` in
-`mysql/init.sql` when the first table-backed feature lands.
+Entity modules live under `persistence/<feature>/entity.py` (start with
+`persistence/observation/entity.py`); import each one in `alembic/env.py` so
+autogenerate sees it, and add its matching Alembic revision.
 """
 
 from __future__ import annotations

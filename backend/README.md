@@ -9,10 +9,13 @@ Python 3.12 and Docker.
 ```bash
 uv sync
 docker compose up -d mysql
+uv run poe migrate
 uv run poe run
 ```
 
-The API listens on `http://localhost:8080`; MySQL publishes on `localhost:3306`.
+Or boot the full stack (backend + built SPA + MySQL) with `docker compose up --build` from the repo root.
+
+The API listens on `http://localhost:8160`; MySQL publishes on `localhost:8162`.
 
 <!-- TODO: replace the prerequisites with the product's own and paste the real /health output transcript here. -->
 

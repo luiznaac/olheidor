@@ -13,6 +13,25 @@ from olheidor.application.settings import Settings
 from olheidor.application.telemetry import Telemetry
 from olheidor.usecase.health.checker import HealthCheckResult
 
+OBSERVATION_STORE_TABLES = frozenset(
+    {
+        "source",
+        "attribute",
+        "coverage",
+        "entity",
+        "entity_value",
+        "observation",
+        "observation_value",
+        "watch",
+        "watch_revision",
+        "criterion",
+        "trigger",
+        "subscription",
+        "scan",
+    }
+)
+TYPED_VALUE_COLUMNS = frozenset({"money_value", "area_value", "integer_value", "text_value", "enum_value"})
+
 
 class StubHealthChecker:
     def __init__(self, service_name: str = "app-health", *, is_healthy: bool = True) -> None:
