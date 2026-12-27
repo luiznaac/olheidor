@@ -21,11 +21,13 @@ The layers are one package, `src/olheidor/`, with one sub-package each; `import-
 
 ### `persistence/` — SQLAlchemy 2 async adapters
 **Purpose**: implements the `usecase` ports against MySQL and owns the transaction olheidor and the declarative base.
-**Files**: `src/olheidor/persistence/configuration/{base,database,transaction}.py`; `src/olheidor/persistence/health/mysql_health_check.py`
+**Files**: `src/olheidor/persistence/configuration/{base,database,transaction}.py`; `src/olheidor/persistence/observation/entity.py`; `src/olheidor/persistence/health/mysql_health_check.py`; `scripts/migrate.py`; `alembic/{env.py,versions/0001_baseline.py}`
 **Seam(s)**:
 - **Adapter seam** — `MySqlConnectionHealthCheck` is the worked example of a class satisfying `IHealthChecker`; a repository implements its `usecase` port the same way.
 - **Transaction seam** — `SqlAlchemyTransactionTemplate` implements `ITransactionTemplate`; repositories call `current_session()` to get the session bound to the running transaction, and nested `execute(...)` calls join it.
-- **Entity seam** — `configuration/base.py`'s `Base` is the declarative base; the first table-backed feature adds an entity there and its `CREATE TABLE` to `mysql/init.sql`.
+- **Entity seam** — `configuration/base.py`'s `Base` is the declarative base; the observation store's 13 tables live in `observation/entity.py`, and `alembic/versions/0001_baseline.py` is their schema contract. Add entities under `persistence/<feature>/entity.py`, import each in `alembic/env.py`, then generate a revision with `uv run poe migrate:generate`.
+- **Connection seam** — `configuration/database.py`'s `mysql_connect_args()` supplies the asyncmy `allow_public_key_retrieval` flag shared by the app, Alembic and `scripts/migrate.py`.
+- **Migration seam** — `scripts/migrate.py` (`uv run poe migrate`) is the boot migration `deploy/entrypoint.sh` runs before the app serves; it upgrades head and stamps a pre-migration full schema at `0001_baseline`.
 
 ### `gateway/` — outbound HTTP
 **Purpose**: adapters for external systems, over one shared `httpx.AsyncClient`.
@@ -54,17 +56,18 @@ The layers are one package, `src/olheidor/`, with one sub-package each; `import-
 
 ### `tests/` — the two test lanes
 **Purpose**: unit specs (no Docker) and integration specs that boot the real app against a real MySQL.
-**Files**: `tests/conftest.py`; `tests/unit/{test_app_health_gateway,test_app_host,test_boot,test_telemetry,test_logging_bridge,test_health_telemetry,test_telemetry_http}.py`; `tests/integration/conftest.py`; `tests/integration/{test_health,test_telemetry_db}.py`
-**Seam(s)**: `tests/integration/conftest.py` starts MySQL through Testcontainers and drives the real app in-process over ASGI; unit specs construct fakes directly. The self-health base-URL derivation is pinned in `tests/unit/test_app_host.py`, and the module entrypoint's configured port and dev-only reload in `tests/unit/test_boot.py`. The telemetry contract is split by clause: `test_telemetry.py` (resource/config/runtime/pool), `test_logging_bridge.py` (record shape/correlation/redaction), `test_health_telemetry.py` (gauge/counter/transitions), and `test_telemetry_http.py` (ASGI boundary/catalog/buckets with a stub checker). `tests/integration/test_telemetry_db.py` is DB-backed extra evidence. Put a shared builder next to `tests/conftest.py` rather than copying fixtures per spec. `uv run poe check` is the Docker-free fast gate; the integration lane runs against a real MySQL.
+**Files**: `tests/conftest.py`; `tests/unit/{test_app_health_gateway,test_app_host,test_boot,test_telemetry,test_logging_bridge,test_health_telemetry,test_telemetry_http,test_observation_store_schema,test_entrypoint}.py`; `tests/integration/conftest.py`; `tests/integration/{test_health,test_telemetry_db,test_migrations}.py`
+**Seam(s)**: `tests/integration/conftest.py` starts MySQL through Testcontainers and drives the real app in-process over ASGI; unit specs construct fakes directly. The self-health base-URL derivation is pinned in `tests/unit/test_app_host.py`, and the module entrypoint's configured port and dev-only reload in `tests/unit/test_boot.py`. The telemetry contract is split by clause: `test_telemetry.py` (resource/config/runtime/pool), `test_logging_bridge.py` (record shape/correlation/redaction), `test_health_telemetry.py` (gauge/counter/transitions), and `test_telemetry_http.py` (ASGI boundary/catalog/buckets with a stub checker). `test_observation_store_schema.py` pins the 13-table/typed-value metadata contract without Docker, `test_entrypoint.py` pins migration-before-serve and the failed-migration abort, and `tests/integration/test_migrations.py` protects `Base.metadata` vs `alembic/versions`, rows-only new concerns and the boot migrate script. `tests/integration/test_telemetry_db.py` is DB-backed extra evidence. Put a shared builder next to `tests/conftest.py` rather than copying fixtures per spec. `uv run poe check` is the Docker-free fast gate; the integration lane runs against a real MySQL.
 
 ### Repo root — packaging, deploy, CI
 **Purpose**: the toolchain, configuration and container story around the package.
-**Files**: `pyproject.toml`; `Dockerfile`, `docker-compose.yml`, `.env.example`; `mysql/init.sql`; `.pre-commit-config.yaml`; `.github/workflows/ci.yml` (the publish workflow and root image live at the project root, composed by creation, not in the lane)
-**Seam(s)**: `pyproject.toml` carries every tool's config and the `poe` task graph — `poe check` (lint, format-check, typecheck, contracts, unit tests) is the verification ladder's fast rung, and its `import-linter` contracts are the layer gate. `docker-compose.yml` provides the MySQL dependency; `mysql/init.sql` is the schema bootstrap mounted by it. `Dockerfile` is the creation-only backend build-stage fragment (uv resolves the venv) that a project's root image composes and creation keeps out of the lane. `.pre-commit-config.yaml` runs the branch guard plus the unit lane.
+**Files**: `pyproject.toml`; `Dockerfile`, `docker-compose.yml`, `.env.example`; `alembic.ini`; `.pre-commit-config.yaml`; `.github/workflows/ci.yml` (the publish workflow and root image live at the project root, composed by creation, not in the lane)
+**Seam(s)**: `pyproject.toml` carries every tool's config and the `poe` task graph — `poe check` (lint, format-check, typecheck, contracts, unit tests) is the verification ladder's fast rung, and its `import-linter` contracts are the layer gate. `docker-compose.yml` provides the MySQL dependency for local dev, with no schema seed mounted; `alembic.ini` + `alembic/` hold the versioned schema and `scripts/migrate.py` applies it. `Dockerfile` is the creation-only backend build-stage fragment (uv resolves the venv) that a project's root image composes and creation keeps out of the lane. `.pre-commit-config.yaml` runs the branch guard plus the unit lane.
 
 ## Entry points
 
 - `src/olheidor/application/boot.py` — the process: `app` is what uvicorn imports, `main()` runs uvicorn on `HTTP_PORT`; both build the `Container`.
 - `src/olheidor/httpapi/configuration/server.py` — `build_app` mounts the controllers and installs the exception handlers.
 - `tests/integration/conftest.py` — the integration lane's entry: Testcontainers MySQL plus the real app over ASGI.
+- `scripts/migrate.py` — the boot migration command `deploy/entrypoint.sh` runs before the app serves.
 - `Dockerfile` + `docker-compose.yml` — the container story: the `Dockerfile` is the creation-only backend build-stage fragment (the resolved venv) that a project's root image composes, and `docker-compose.yml` provides the MySQL sidecar for local runs.

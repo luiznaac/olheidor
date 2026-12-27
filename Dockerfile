@@ -55,11 +55,16 @@ RUN apt-get update \
 WORKDIR /app
 COPY --from=backend /app/.venv /app/.venv
 COPY --from=backend /app/src /app/src
+COPY --from=backend /app/alembic.ini /app/alembic.ini
+COPY --from=backend /app/alembic /app/alembic
+COPY --from=backend /app/scripts /app/scripts
 COPY --from=backend /app/pyproject.toml /app/pyproject.toml
 COPY --from=frontend /fe/dist /usr/share/nginx/html
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 COPY deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
 ENV HTTP_PORT=8080
 ENV APP_CMD=".venv/bin/python -m olheidor.application.boot"
+ENV MIGRATE_CMD=".venv/bin/python scripts/migrate.py"
+ENV PAIR=1
 EXPOSE 80 8080
 ENTRYPOINT ["sh", "/usr/local/bin/entrypoint.sh"]

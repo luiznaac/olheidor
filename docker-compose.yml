@@ -1,0 +1,60 @@
+# Full stack in one command: the combined app image (FastAPI backend + built
+# SPA, from ./Dockerfile) plus its MySQL.
+#
+#   docker compose up --build        # everything -> http://localhost:8161
+#   docker compose up -d mysql       # just the DB (for local `cd backend && uv run poe run`)
+#
+# The published image (docker.io/luiznaac/olheidor) is the `app` service only — in
+# production the database is a separate, externally provisioned container.
+#
+# The schema is NOT seeded here: backend/alembic/versions/*.py is applied by
+# `python scripts/migrate.py` from deploy/entrypoint.sh before the app starts.
+
+services:
+  mysql:
+    image: mysql:26.10
+    restart: unless-stopped
+    environment:
+      - MYSQL_ALLOW_EMPTY_PASSWORD=yes
+      - MYSQL_DATABASE=olheidor
+    ports:
+      - "${MYSQL__PORT:-8162}:3306"
+    volumes:
+      - olheidor-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: luiznaac/olheidor:latest
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      - APP_ENV=prod
+      - LOG_LEVEL=INFO
+      # Telemetry: APP_ENV=prod requires an endpoint, and no Collector ships in this compose.
+      # The default points at a Collector on the host; an unreachable Collector only degrades.
+      - OTEL_SERVICE_NAME=olheidor
+      - OTEL_EXPORTER_OTLP_ENDPOINT=${OTEL_EXPORTER_OTLP_ENDPOINT:-http://host.docker.internal:4318}
+      - OTEL_SEMCONV_STABILITY_OPT_IN=http,database
+      - HTTP_PORT=8080
+      - MYSQL__HOST=mysql
+      - MYSQL__PORT=3306
+      - MYSQL__USER=root
+      - MYSQL__PASSWORD=
+      - MYSQL__DATABASE=olheidor
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${HTTP_PORT:-8160}:8080"      # API (uvicorn)
+      - "${WEB_HOST_PORT:-8161}:80"    # web / UI (nginx: SPA + /api proxy)
+
+volumes:
+  olheidor-mysql-data:

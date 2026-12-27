@@ -1,3 +1,10 @@
+# DB-only compose file for local dev: run just MySQL and point a locally-run
+# `uv run poe run` at it.
+#
+#   docker compose -f backend/docker-compose.yml up -d mysql
+#
+# The schema is NOT seeded here: `uv run poe migrate` applies backend/alembic/versions/*.py.
+
 services:
   mysql:
     image: mysql:26.10
@@ -8,4 +15,7 @@ services:
     ports:
       - "${MYSQL__PORT:-8162}:3306"
     volumes:
-      - ./mysql/init.sql:/docker-entrypoint-initdb.d/init.sql
+      - olheidor-mysql-data:/var/lib/mysql
+
+volumes:
+  olheidor-mysql-data:

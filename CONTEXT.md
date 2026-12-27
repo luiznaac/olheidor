@@ -5,6 +5,9 @@ A shared watcher: it reads shop and listing-portal sources against the watches y
 **Watch** — the criteria for one concern plus the list of sources they apply to; edited through the project's frontend, every write leaving a revision.
 _Avoid_: rule set, query.
 
+**Source** — one shop or listing portal olheidor reads, with its own namespace for entity ids and the attributes its coverage declares.
+_Avoid_: feed, site.
+
 **Subscription** — one watch–source pair with its own state: the next scan clock, the observation used as baseline, retirement.
 _Avoid_: feed, watch copy.
 
