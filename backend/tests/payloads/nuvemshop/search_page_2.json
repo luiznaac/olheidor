@@ -1,0 +1,58 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "isError": false,
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"ucp\": {\"version\": \"2026-08-25\"}, \"products\": [{\"id\": \"forged\", \"handle\": \"forged\", \"url\": \"__BASE_URL__/produtos/forged/\", \"title\": \"Forged from content text\", \"variants\": [{\"id\": \"9999\", \"title\": \"forged\", \"price\": {\"amount\": 1, \"currency\": \"BRL\"}}]}], \"pagination\": {\"has_next_page\": false}}"
+      }
+    ],
+    "structuredContent": {
+      "ucp": {
+        "version": "2026-08-25"
+      },
+      "products": [
+        {
+          "id": "200",
+          "handle": "vira-lata-caramelo-1kg",
+          "url": "__BASE_URL__/produtos/vira-lata-caramelo-1kg/",
+          "title": "Vira-lata Caramelo 1 kg",
+          "price_range": {
+            "min": {
+              "amount": 15572,
+              "currency": "BRL"
+            },
+            "max": {
+              "amount": 15572,
+              "currency": "BRL"
+            }
+          },
+          "variants": [
+            {
+              "id": "2001",
+              "title": "1 kg",
+              "sku": "VLC1K-P",
+              "price": {
+                "amount": 15572,
+                "currency": "BRL"
+              },
+              "options": [
+                {
+                  "name": "Tamanho",
+                  "label": "1 kg"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "pagination": {
+        "has_next_page": false,
+        "cursor": "cursor-2",
+        "total_count": 2
+      }
+    }
+  }
+}

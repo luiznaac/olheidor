@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>__BASE_URL__/</loc>
+  </url>
+  <url>
+    <loc>__BASE_URL__/cafes-especiais/</loc>
+  </url>
+  <url>
+    <loc>__BASE_URL__/contato/</loc>
+  </url>
+  <url>
+    <loc>__BASE_URL__/produtos/vira-lata-caramelo/</loc>
+  </url>
+  <url>
+    <loc>__BASE_URL__/produtos/vira-lata-caramelo-1kg/</loc>
+  </url>
+</urlset>
