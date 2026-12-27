@@ -29,12 +29,15 @@ from olheidor.gateway.health.http_client_health_check import HttpClientHealthChe
 from olheidor.httpapi.configuration.server import build_app, install_request_context_middleware
 from olheidor.httpapi.controller.base import IController
 from olheidor.httpapi.controller.health_controller import HealthController
+from olheidor.httpapi.controller.watch_controller import WatchController
 from olheidor.persistence.configuration.database import build_engine, build_session_factory
 from olheidor.persistence.configuration.transaction import SqlAlchemyTransactionTemplate
 from olheidor.persistence.health.mysql_health_check import MySqlConnectionHealthCheck
+from olheidor.persistence.watch import repository as watch_repository
 from olheidor.usecase.commons.time import IClock, SystemClock
 from olheidor.usecase.health.checker import IHealthChecker
 from olheidor.usecase.health.telemetry import HealthTelemetry
+from olheidor.usecase.watch.service import WatchService
 
 
 class Container:
@@ -69,9 +72,20 @@ class Container:
         else:
             self.health_checkers = list(health_checkers)
 
+        # --- watch edit surface ----------------------------------------
+        self.watch_service = WatchService(
+            watches=watch_repository.WatchRepository(),
+            subscriptions=watch_repository.SubscriptionRepository(),
+            scans=watch_repository.ScanRepository(),
+            catalog=watch_repository.CatalogRepository(),
+            transactions=self.transaction_template,
+            clock=self.clock,
+        )
+
         # --- http layer ------------------------------------------------
         self.controllers: list[IController] = [
             HealthController(self.health_checkers, self.health_telemetry),
+            WatchController(self.watch_service),
         ]
 
         @asynccontextmanager

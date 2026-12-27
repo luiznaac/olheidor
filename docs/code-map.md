@@ -13,7 +13,9 @@ Vocabulary: **module**, **interface**, **seam**, **adapter**.
 
 ## Cross-lane seam
 
-TODO: name the interface the lanes share and the one change that must cross more than one lane; delete this line when there is none.
+The HTTP JSON contract: `backend/src/olheidor/httpapi/schema.py` DTOs are mirrored by hand in
+`frontend/src/api/types.ts` (and consumed by `frontend/src/api/client.ts`), so a DTO or endpoint
+shape change crosses both lanes in the same commit.
 
 ## Entry points
 
