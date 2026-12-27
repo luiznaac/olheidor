@@ -1,0 +1,27 @@
+# Propagation manifest copied at creation from the scaffold's manifest: `entries` maps each
+# watched path to owned | pinned | merge | judgment. The lane's lineage (source, applied,
+# allow) lives in the sibling sentinel under .salgadinhos/.
+entries:
+  .env.example: judgment
+  .pre-commit-config.yaml: judgment
+  AGENTS.md: judgment
+  docs/code-map.md: judgment
+  README.md: judgment
+  CONTEXT.md: judgment
+  CODING_STANDARDS.md: owned
+  package.json:
+    class: pinned
+    pins:
+      - react
+      - react-dom
+      - react-router-dom
+      - "@tanstack/react-query"
+      - vite
+      - typescript
+      - "@biomejs/biome"
+      - tailwindcss
+      - vitest
+  biome.json: owned
+  tsconfig.json: owned
+  tsconfig.app.json: owned
+  tsconfig.node.json: owned
