@@ -10,6 +10,7 @@ from olheidor.usecase.configuration import transaction
 from olheidor.usecase.observation import adapter as source_adapter
 from olheidor.usecase.observation import model as observation_model
 from olheidor.usecase.observation import store as observation_store
+from olheidor.usecase.watch import model as watch_model
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -29,12 +30,18 @@ class RecordSourceSnapshot:
         self._transaction = transaction_template
         self._clock = clock
 
-    async def execute(self, scan_id: int, adapter: source_adapter.ISourceAdapter) -> RecordedSnapshot:
+    async def execute(
+        self,
+        scan_id: int,
+        adapter: source_adapter.ISourceAdapter,
+        criteria: watch_model.Criteria = (),
+    ) -> RecordedSnapshot:
         """Read one source and write its snapshot into the observation store.
 
         Args:
             scan_id: The scan the observations belong to.
             adapter: The platform adapter that reads the source.
+            criteria: The watch's criteria the adapter may use to filter its read.
 
         Returns:
             The number of unique entity ids read and the source's declared total.
@@ -42,7 +49,7 @@ class RecordSourceSnapshot:
         Raises:
             InvalidArgumentError: If the adapter supplies a value for an attribute it did not declare.
         """
-        snapshot = await adapter.read()
+        snapshot = await adapter.read(criteria)
         declared_codes = {attribute.code for attribute in adapter.attributes}
         for entity in snapshot.entities:
             undeclared = [value.attribute_code for value in entity.values if value.attribute_code not in declared_codes]

@@ -120,7 +120,8 @@ class ScriptedPriceAdapter:
     def read_path(self) -> str:
         return "/stub"
 
-    async def read(self) -> observation_model.SourceSnapshot:
+    async def read(self, criteria: object = ()) -> observation_model.SourceSnapshot:
+        del criteria
         reading = self._readings[self.read_calls]
         self.read_calls += 1
         entities = tuple(
@@ -163,7 +164,8 @@ class NeighbourhoodOnlyAdapter:
     def read_path(self) -> str:
         return "/stub"
 
-    async def read(self) -> observation_model.SourceSnapshot:
+    async def read(self, criteria: object = ()) -> observation_model.SourceSnapshot:
+        del criteria
         return observation_model.SourceSnapshot(
             entities=tuple(
                 observation_model.EntityObservation(

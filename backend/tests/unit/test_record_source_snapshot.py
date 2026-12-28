@@ -70,7 +70,8 @@ class FakeAdapter:
     def read_path(self) -> str:
         return "/stub"
 
-    async def read(self) -> model.SourceSnapshot:
+    async def read(self, criteria: object = ()) -> model.SourceSnapshot:
+        del criteria
         self.read_calls += 1
         return self._snapshot
 

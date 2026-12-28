@@ -9,6 +9,7 @@ import httpx
 from olheidor.gateway.sources import reading
 from olheidor.usecase.observation import adapter as observation_adapter
 from olheidor.usecase.observation import model
+from olheidor.usecase.watch import model as watch_model
 
 
 class HttpSourceAdapter:
@@ -47,8 +48,11 @@ class SitemapPageAdapter(HttpSourceAdapter):
     _sitemap_path: ClassVar[str]
     _product_path_prefix: ClassVar[str]
 
-    async def read(self) -> model.SourceSnapshot:
+    async def read(self, criteria: watch_model.Criteria = ()) -> model.SourceSnapshot:
         """Read product pages discovered from the adapter's sitemap.
+
+        Args:
+            criteria: Unused; price-only coffee shops do not narrow reads by watch criteria.
 
         Returns:
             One price-only entity per product page and no declared total.
@@ -72,8 +76,11 @@ class ListingPageAdapter(HttpSourceAdapter):
     _listing_path: ClassVar[str]
     _product_path_prefix: ClassVar[str]
 
-    async def read(self) -> model.SourceSnapshot:
+    async def read(self, criteria: watch_model.Criteria = ()) -> model.SourceSnapshot:
         """Read the listing page, then each discovered product page's price.
+
+        Args:
+            criteria: Unused; price-only coffee shops do not narrow reads by watch criteria.
 
         Returns:
             One price-only entity per product page and no declared total.

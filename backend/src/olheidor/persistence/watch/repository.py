@@ -99,6 +99,17 @@ def _map_criterion(row: orm.CriterionEntity, attribute_code: str) -> model.Crite
     )
 
 
+async def load_criteria(session: AsyncSession, revision_id: int) -> tuple[model.Criterion, ...]:
+    """Load one watch revision's criteria in row order."""
+    attribute_codes = await _attribute_codes(session)
+    result = await session.execute(
+        sa.select(orm.CriterionEntity)
+        .where(orm.CriterionEntity.watch_revision_id == revision_id)
+        .order_by(orm.CriterionEntity.id)
+    )
+    return tuple(_map_criterion(row, attribute_codes[row.attribute_id]) for row in result.scalars())
+
+
 def _map_trigger(row: orm.TriggerEntity, attribute_code: str | None) -> model.Trigger:
     trigger_type = row.trigger_type
     if trigger_type not in model.TRIGGER_TYPES:

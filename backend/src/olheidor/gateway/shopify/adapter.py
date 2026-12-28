@@ -12,6 +12,7 @@ from olheidor.gateway.sources import base as source_base
 from olheidor.gateway.sources import reading
 from olheidor.usecase.observation import adapter as observation_adapter
 from olheidor.usecase.observation import model
+from olheidor.usecase.watch import model as watch_model
 
 _PAGE_LIMIT = 250
 _ATTRIBUTES = (
@@ -25,8 +26,11 @@ class ShopifyAdapter(source_base.HttpSourceAdapter):
     _read_path = "/products.json"
     _platform = "shopify"
 
-    async def read(self) -> model.SourceSnapshot:
+    async def read(self, criteria: watch_model.Criteria = ()) -> model.SourceSnapshot:
         """Read every page of the store's products.json catalog.
+
+        Args:
+            criteria: Unused; the catalog is read in full and criteria gate hits later.
 
         Returns:
             One entity per variant, carrying price and declared list price.

@@ -6,10 +6,12 @@ from collections.abc import Callable, Mapping
 
 import httpx
 
+from olheidor.gateway.chavesnamao import adapter as chavesnamao_adapter
 from olheidor.gateway.coffeejoy import adapter as coffeejoy_adapter
 from olheidor.gateway.loja_integrada import adapter as loja_integrada_adapter
 from olheidor.gateway.manifesto import adapter as manifesto_adapter
 from olheidor.gateway.nuvemshop import adapter as nuvemshop_adapter
+from olheidor.gateway.pipeimob import adapter as pipeimob_adapter
 from olheidor.gateway.shopify import adapter as shopify_adapter
 from olheidor.gateway.tray import adapter as tray_adapter
 from olheidor.gateway.veroo import adapter as veroo_adapter
@@ -36,17 +38,32 @@ class SourceAdapterRegistry:
         return factory(source)
 
 
+def _base_url_for(base_urls: Mapping[str, str], source: model.SourceDescriptor) -> str:
+    base_url = base_urls.get(source.slug)
+    if not base_url:
+        msg = f"no base_url is configured for source {source.slug}"
+        raise sweep_gateway.SourceNotConfiguredError(msg)
+    return base_url
+
+
 def _factory(
     client: httpx.AsyncClient,
     base_urls: Mapping[str, str],
     adapter_class: AdapterClass,
 ) -> AdapterFactory:
     def build(source: model.SourceDescriptor) -> observation_adapter.ISourceAdapter:
-        base_url = base_urls.get(source.slug)
-        if not base_url:
-            msg = f"no base_url is configured for source {source.slug}"
-            raise sweep_gateway.SourceNotConfiguredError(msg)
-        return adapter_class(client, store=source, base_url=base_url)
+        return adapter_class(client, store=source, base_url=_base_url_for(base_urls, source))
+
+    return build
+
+
+def _apartment_factory(
+    client: httpx.AsyncClient,
+    base_urls: Mapping[str, str],
+    adapter_class: AdapterClass,
+) -> AdapterFactory:
+    def build(source: model.SourceDescriptor) -> observation_adapter.ISourceAdapter:
+        return adapter_class(client, source=source, base_url=_base_url_for(base_urls, source))
 
     return build
 
@@ -64,6 +81,9 @@ def build_source_adapters(client: httpx.AsyncClient, base_urls: Mapping[str, str
         "veroo": veroo_adapter.VerooAdapter,
         "coffeejoy": coffeejoy_adapter.CoffeeJoyAdapter,
     }
-    return SourceAdapterRegistry(
-        {platform: _factory(client, base_urls, adapter_class) for platform, adapter_class in adapter_classes.items()}
-    )
+    factories: dict[str, AdapterFactory] = {
+        platform: _factory(client, base_urls, adapter_class) for platform, adapter_class in adapter_classes.items()
+    }
+    factories["pipeimob"] = _apartment_factory(client, base_urls, pipeimob_adapter.PipeImobAdapter)
+    factories["chavesnamao"] = _apartment_factory(client, base_urls, chavesnamao_adapter.ChavesNaMaoAdapter)
+    return SourceAdapterRegistry(factories)

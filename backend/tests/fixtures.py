@@ -6,6 +6,7 @@ import asyncio
 import decimal
 import json
 import pathlib
+import re
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -23,13 +24,57 @@ from olheidor.usecase.briefing import model as briefing_model
 from olheidor.usecase.health.checker import HealthCheckResult
 from olheidor.usecase.hits import model as hits_model
 from olheidor.usecase.observation import model as observation_model
+from olheidor.usecase.watch import model as watch_model
 
 BIXO_SOURCE = observation_model.SourceDescriptor(slug="bixo", name="Bixo Café", platform="nuvemshop")
+UNA_SOURCE = observation_model.SourceDescriptor(slug="una", name="UNA", platform="pipeimob")
+CHAVES_SOURCE = observation_model.SourceDescriptor(
+    slug="chavesnamao",
+    name="Chaves na Mão",
+    platform="chavesnamao",
+)
 HITS_AT = datetime(2026, 12, 28, 6, 0, tzinfo=UTC)
 
 
 def money_value(amount: str) -> observation_model.TypedValue:
     return observation_model.TypedValue(money=decimal.Decimal(amount))
+
+
+def apartment_criteria(
+    *,
+    neighbourhood: str = "Água Verde",
+    price_min: str | None = None,
+    price_max: str | None = None,
+    area_min: str | None = None,
+    area_max: str | None = None,
+    rooms: int | None = None,
+) -> tuple[watch_model.Criterion, ...]:
+    criteria = [watch_model.Criterion(attribute="neighbourhood", operator="eq", value=neighbourhood)]
+    if price_min is not None:
+        criteria.append(watch_model.Criterion(attribute="price", operator="gte", value=decimal.Decimal(price_min)))
+    if price_max is not None:
+        criteria.append(watch_model.Criterion(attribute="price", operator="lte", value=decimal.Decimal(price_max)))
+    if area_min is not None:
+        criteria.append(watch_model.Criterion(attribute="area", operator="gte", value=decimal.Decimal(area_min)))
+    if area_max is not None:
+        criteria.append(watch_model.Criterion(attribute="area", operator="lte", value=decimal.Decimal(area_max)))
+    if rooms is not None:
+        criteria.append(watch_model.Criterion(attribute="rooms", operator="eq", value=rooms))
+    return tuple(criteria)
+
+
+def listing_values(snapshot: observation_model.SourceSnapshot) -> dict[str, dict[str, object]]:
+    return {
+        entity.source_entity_id: {
+            value.attribute_code: next(
+                field
+                for field in (value.value.money, value.value.area, value.value.integer, value.value.enum)
+                if field is not None
+            )
+            for value in entity.values
+        }
+        for entity in snapshot.entities
+    }
 
 
 def observation_snapshot(
@@ -350,6 +395,76 @@ async def read_adapter_snapshot(
         return adapter, await adapter.read()
 
 
+_PIPEIMOB_PAYLOADS = pathlib.Path(__file__).parent / "payloads" / "pipeimob"
+_CHAVES_PAYLOADS = pathlib.Path(__file__).parent / "payloads" / "chavesnamao"
+
+
+def _paged_portal(
+    httpserver: Any,
+    *,
+    path: str,
+    payload_dir: pathlib.Path,
+    page_param: str,
+    pattern: str,
+    pages: dict[int, str | None] | None = None,
+    requests: list[dict[str, object]] | None = None,
+) -> str:
+    def handler(request: werkzeug.Request) -> werkzeug.Response:
+        page = int(request.args.get(page_param, "1"))
+        if requests is not None:
+            requests.append({"path": request.path, "query": dict(request.args)})
+        html = pages.get(page) if pages is not None else _read_page(payload_dir, page)
+        if html is None:
+            return werkzeug.Response("not found", status=404, content_type="text/plain")
+        return werkzeug.Response(html, status=200, content_type="text/html; charset=utf-8")
+
+    httpserver.expect_request(re.compile(pattern), method="GET").respond_with_handler(handler)
+    return httpserver.url_for(path).rstrip("/")
+
+
+def _read_page(payload_dir: pathlib.Path, page: int) -> str | None:
+    candidate = payload_dir / f"page_{page}.html"
+    if not candidate.exists():
+        return None
+    return candidate.read_text(encoding="utf-8")
+
+
+def register_pipeimob_portal(
+    httpserver: Any,
+    *,
+    pages: dict[int, str | None] | None = None,
+    requests: list[dict[str, object]] | None = None,
+) -> str:
+    """Serve the recorded UNA/PipeImob result pages; returns the search base URL."""
+    return _paged_portal(
+        httpserver,
+        path="/imoveis/curitiba",
+        payload_dir=_PIPEIMOB_PAYLOADS,
+        page_param="pagina",
+        pattern=r"^/imoveis/curitiba(?:/.*)?$",
+        pages=pages,
+        requests=requests,
+    )
+
+
+def register_chavesnamao_portal(
+    httpserver: Any,
+    *,
+    pages: dict[int, str | None] | None = None,
+    requests: list[dict[str, object]] | None = None,
+) -> str:
+    """Serve the recorded Chaves na Mão result pages; returns the search base URL."""
+    return _paged_portal(
+        httpserver,
+        path="/apartamentos-a-venda/pr-curitiba",
+        payload_dir=_CHAVES_PAYLOADS,
+        page_param="pg",
+        pattern=r"^/apartamentos-a-venda/pr-curitiba(?:/.*)?$",
+        pages=pages,
+        requests=requests,
+    )
+
+
 class MutableClock:
     def __init__(self, instant: datetime) -> None:
         self.instant = instant
@@ -387,7 +502,8 @@ class StubSourceAdapter:
     def read_path(self) -> str:
         return "/stub"
 
-    async def read(self) -> observation_model.SourceSnapshot:
+    async def read(self, criteria: object = ()) -> observation_model.SourceSnapshot:
+        del criteria
         self.read_calls += 1
         if self._delay:
             await asyncio.sleep(self._delay)

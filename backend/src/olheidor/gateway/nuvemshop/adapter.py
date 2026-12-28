@@ -14,6 +14,7 @@ from olheidor.gateway.sources import base as source_base
 from olheidor.gateway.sources import reading
 from olheidor.usecase.observation import adapter as observation_adapter
 from olheidor.usecase.observation import model
+from olheidor.usecase.watch import model as watch_model
 
 _PAGE_LIMIT = 50
 _ATTRIBUTES = (
@@ -54,7 +55,7 @@ class NuvemshopAdapter(source_base.HttpSourceAdapter):
     _read_path = "/.well-known/ucp → MCP search_catalog"
     _platform = "nuvemshop"
 
-    async def read(self) -> model.SourceSnapshot:
+    async def read(self, criteria: watch_model.Criteria = ()) -> model.SourceSnapshot:
         """Read the store's collection-scoped catalog through UCP.
 
         Returns:
