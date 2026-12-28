@@ -14,7 +14,9 @@ order. The runner owns its browser, so no browser section lives here.
   editor has sources and attributes to choose from. No watches are seeded — the manifest creates
   them.
 - **Env fixtures**: every backend setting has a dev default; MySQL runs as `root` with an empty
-  password and no external gateway is needed.
+  password. Chameidor is not booted: `GATEWAYS__CHAMEIDOR__TOKEN` stays unset so boot skips
+  sweep-task registration, and `CHAMEIDOR_TOKEN` defaults to the dev fixture that protects
+  `POST /sweep`. A scan of a source needs its base URL in `SOURCES__BASE_URLS`.
 - **SPA / API wiring**: the Vite dev server proxies `/api/*` to the backend on `<api-port>`
   (`VITE_API_TARGET`); its bind port is the canonical dev-tool port `5273`. Browser `start_url` is
   `http://localhost:5273/`.

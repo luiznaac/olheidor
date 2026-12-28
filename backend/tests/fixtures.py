@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
+import decimal
 import json
 import pathlib
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -128,3 +131,71 @@ def register_nuvemshop_store(httpserver: Any) -> str:
         content_type="text/html; charset=utf-8",
     )
     return base_url
+
+
+class MutableClock:
+    def __init__(self, instant: datetime) -> None:
+        self.instant = instant
+
+    def now(self) -> datetime:
+        return self.instant
+
+
+class StubSourceAdapter:
+    def __init__(
+        self,
+        descriptor: observation_model.SourceDescriptor,
+        *,
+        entities: int = 2,
+        declared_total: int | None = 2,
+        error: Exception | None = None,
+        delay: float = 0.0,
+    ) -> None:
+        self._descriptor = descriptor
+        self._entities = entities
+        self._declared_total = declared_total
+        self._error = error
+        self._delay = delay
+        self.read_calls = 0
+
+    @property
+    def descriptor(self) -> observation_model.SourceDescriptor:
+        return self._descriptor
+
+    @property
+    def attributes(self) -> tuple[observation_model.AttributeDefinition, ...]:
+        return (observation_model.AttributeDefinition("price", "Price", observation_model.ValueType.MONEY, "BRL"),)
+
+    async def read(self) -> observation_model.SourceSnapshot:
+        self.read_calls += 1
+        if self._delay:
+            await asyncio.sleep(self._delay)
+        if self._error is not None:
+            raise self._error
+        return observation_model.SourceSnapshot(
+            entities=tuple(
+                observation_model.EntityObservation(
+                    source_entity_id=f"entity-{index}",
+                    url=f"https://{self._descriptor.slug}.example/{index}",
+                    title=f"Item {index}",
+                    values=(
+                        observation_model.AttributeValue(
+                            "price",
+                            observation_model.TypedValue(money=decimal.Decimal("10.00")),
+                        ),
+                    ),
+                )
+                for index in range(self._entities)
+            ),
+            declared_total=self._declared_total,
+        )
+
+
+class StubSourceAdapterResolver:
+    def __init__(self, adapters: Mapping[str, StubSourceAdapter]) -> None:
+        self.adapters = adapters
+        self.resolve_calls: list[str] = []
+
+    def resolve(self, source: observation_model.SourceDescriptor) -> StubSourceAdapter:
+        self.resolve_calls.append(source.slug)
+        return self.adapters[source.slug]

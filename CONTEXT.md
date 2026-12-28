@@ -14,6 +14,9 @@ _Avoid_: feed, watch copy.
 **Scan** — one attempt to read one subscription's source at one time; it records start, finish, duration, status (`RUNNING`, `SUCCESS`, `FAILURE`), coverage (`COMPLETE`, `PARTIAL`), hit count and error, and a `RUNNING` scan is the claim on its subscription.
 _Avoid_: run, crawl, poll.
 
+**Sweep** — one 06:00 wake-up from the single shared chameidor task: it closes any stale `RUNNING` scan `FAILURE`, then scans every due subscription once against `subscription.next_scan_at`.
+_Avoid_: batch, job, crawl.
+
 **Entity** — one thing a source sells or lists, keyed by the source's own id: the platform's product or variant id when the payload carries one, otherwise the portal's listing id, otherwise the normalized URL path; never the title.
 _Avoid_: product, item, SKU, listing.
 

@@ -20,6 +20,7 @@ from olheidor.usecase.commons.exceptions import (
     DomainError,
     InvalidArgumentError,
     ResourceNotFoundError,
+    UnauthorizedError,
 )
 from olheidor.usecase.commons.logging import get_logger
 from olheidor.usecase.commons.request_context import (
@@ -154,6 +155,10 @@ def _install_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(ResourceNotFoundError)
     async def _not_found(request: Request, exc: ResourceNotFoundError) -> JSONResponse:
         return _problem(request, 404, "resource_not_found", str(exc))
+
+    @app.exception_handler(UnauthorizedError)
+    async def _unauthorized(request: Request, exc: UnauthorizedError) -> JSONResponse:
+        return _problem(request, 401, "unauthorized", str(exc))
 
     @app.exception_handler(InvalidArgumentError)
     async def _invalid(request: Request, exc: InvalidArgumentError) -> JSONResponse:

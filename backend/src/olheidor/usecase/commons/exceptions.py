@@ -20,3 +20,11 @@ class InvalidArgumentError(DomainError):
 
 class DataIntegrityError(DomainError):
     """A stored row violates an invariant the schema should have prevented."""
+
+
+class UnauthorizedError(DomainError):
+    """A caller did not present a valid credential."""
+
+
+class ConfigurationError(DomainError):
+    """A required runtime configuration value is missing."""
