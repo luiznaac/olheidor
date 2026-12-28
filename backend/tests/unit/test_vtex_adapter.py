@@ -16,6 +16,7 @@ from olheidor.gateway.vtex import adapter as vtex_adapter
 from olheidor.usecase.observation import adapter as observation_adapter
 from olheidor.usecase.observation import model
 from olheidor.usecase.sweep import gateway as sweep_gateway
+from olheidor.usecase.watch import model as watch_model
 from tests import fixtures
 
 
@@ -400,6 +401,145 @@ async def test_a_failed_page_cancels_its_sibling_page_requests(
             await adapter.read()
 
     assert sibling_cancelled.is_set()
+
+
+async def test_narrows_the_read_to_a_category_equality_criterion() -> None:
+    base_url = "https://muffato.example"
+    tree = [
+        {
+            "id": 53,
+            "name": "Bebidas",
+            "children": [
+                {
+                    "id": 674,
+                    "name": "Bebidas não Alcoólicas",
+                    "children": [{"id": 55, "name": "Refrigerantes", "children": []}],
+                }
+            ],
+        }
+    ]
+    products = [_synthetic_product(index) for index in range(60)]
+    for product in products:
+        product["link"] = product["link"].replace("__BASE_URL__", base_url)
+    search_requests: list[dict[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/category/tree/10"):
+            return httpx.Response(200, json=tree)
+        search_requests.append(dict(request.url.params))
+        start = int(request.url.params["_from"])
+        page = products[start : start + 50]
+        return httpx.Response(
+            206,
+            json=page,
+            headers={"resources": f"{start}-{start + len(page) - 1}/{len(products)}"},
+        )
+
+    criteria = (watch_model.Criterion(attribute="category", operator="eq", value="Refrigerantes"),)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter = vtex_adapter.VtexAdapter(client, store=fixtures.MUFFATO_SOURCE, base_url=base_url)
+        snapshot = await adapter.read(criteria)
+
+    assert snapshot.declared_total == 60
+    assert len(snapshot.entities) == 60
+    assert [request["fq"] for request in search_requests] == ["C:/53/674/55/", "C:/53/674/55/"]
+
+
+async def test_an_unmatched_category_criterion_reads_no_products() -> None:
+    base_url = "https://muffato.example"
+    tree = [{"id": 53, "name": "Bebidas", "children": []}]
+    search_requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/category/tree/10"):
+            return httpx.Response(200, json=tree)
+        search_requests.append(request)
+        return httpx.Response(500)
+
+    criteria = (watch_model.Criterion(attribute="category", operator="eq", value="No Such Category"),)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter = vtex_adapter.VtexAdapter(client, store=fixtures.MUFFATO_SOURCE, base_url=base_url)
+        snapshot = await adapter.read(criteria)
+
+    assert snapshot.declared_total == 0
+    assert snapshot.entities == ()
+    assert search_requests == []
+
+
+async def test_keeps_the_highest_total_seen_when_a_catalog_drifts_upward() -> None:
+    base_url = "https://muffato.example"
+    products = [_synthetic_product(index) for index in range(60)]
+    for product in products:
+        product["link"] = product["link"].replace("__BASE_URL__", base_url)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        start = int(request.url.params["_from"])
+        page = products[start : start + 50]
+        total = 70 if start > 0 else 60
+        return httpx.Response(
+            206,
+            json=page,
+            headers={"resources": f"{start}-{start + len(page) - 1}/{total}"},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter = vtex_adapter.VtexAdapter(client, store=fixtures.MUFFATO_SOURCE, base_url=base_url)
+        snapshot = await adapter.read()
+
+    assert len(snapshot.entities) == 60
+    assert snapshot.declared_total == 70
+
+
+async def test_splits_a_catalog_above_the_search_result_cap_by_category(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(vtex_adapter, "_MAX_SEARCH_RESULTS", 100)
+    base_url = "https://muffato.example"
+    tree = [
+        {
+            "id": 181,
+            "name": "Mercearia",
+            "children": [
+                {"id": 66, "name": "Doces", "children": []},
+                {"id": 89, "name": "Condimentos", "children": []},
+            ],
+        }
+    ]
+    products = [_synthetic_product(index) for index in range(150)]
+    for product in products:
+        product["link"] = product["link"].replace("__BASE_URL__", base_url)
+    by_category = {"C:/181/66/": products[:90], "C:/181/89/": products[90:]}
+    search_requests: list[httpx.QueryParams] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/category/tree/10"):
+            return httpx.Response(200, json=tree)
+        params = request.url.params
+        search_requests.append(params)
+        fq = params.get("fq")
+        if fq is None or fq == "C:/181/":
+            selected = products
+            total = len(products)
+        else:
+            selected = by_category[str(fq)]
+            total = len(selected)
+        start = int(params["_from"])
+        page = selected[start : start + 50]
+        return httpx.Response(
+            206,
+            json=page,
+            headers={"resources": f"{start}-{start + len(page) - 1}/{total}"},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter = vtex_adapter.VtexAdapter(client, store=fixtures.MUFFATO_SOURCE, base_url=base_url)
+        snapshot = await adapter.read()
+
+    assert snapshot.declared_total == 150
+    assert [entity.source_entity_id for entity in snapshot.entities] == [str(10_000 + index) for index in range(150)]
+    filtered_requests = [params for params in search_requests if params.get("fq") is not None]
+    assert {params.get("fq") for params in filtered_requests} == {"C:/181/", "C:/181/66/", "C:/181/89/"}
+    assert all(int(params["_from"]) <= 50 for params in filtered_requests)
 
 
 async def test_raises_source_read_error_when_the_catalog_call_fails(

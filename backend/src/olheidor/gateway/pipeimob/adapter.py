@@ -53,7 +53,7 @@ class PipeImobAdapter:
             The listing entities with price, private area and neighbourhood plus the heading's total.
 
         Raises:
-            SourceReadError: If a page cannot be read, declares no total, or its total changes between pages.
+            SourceReadError: If a page cannot be read, no page declares a total, or a repeated page never ends.
         """
         criterion_neighbourhood = apartments.neighbourhood_value(criteria)
         url = apartments.neighbourhood_url(self._base_url, criterion_neighbourhood)
