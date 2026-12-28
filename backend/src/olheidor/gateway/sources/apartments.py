@@ -7,7 +7,6 @@ from collections.abc import Sequence
 
 from olheidor.gateway.sources import markup
 from olheidor.usecase.hits import model as hits_model
-from olheidor.usecase.observation import adapter as observation_adapter
 from olheidor.usecase.observation import model as observation_model
 from olheidor.usecase.watch import model as watch_model
 
@@ -88,7 +87,7 @@ def entities_from_cards(
     criteria: watch_model.Criteria,
     neighbourhood: str,
 ) -> tuple[observation_model.EntityObservation, ...]:
-    """Map listing cards to entities, dropping development cards and non-matching listings."""
+    """Map listing cards to entities, dropping development, incomplete and non-matching listings."""
     entities: list[observation_model.EntityObservation] = []
     seen: set[str] = set()
     for card in cards:
@@ -97,18 +96,18 @@ def entities_from_cards(
         if markup.is_development_floor_price(card.full_text):
             continue
         entity = _entity(card, neighbourhood)
-        if not hits_model.criteria_match(_value_map(entity), criteria):
+        if entity is None or not hits_model.criteria_match(_value_map(entity), criteria):
             continue
         seen.add(card.key)
         entities.append(entity)
     return tuple(entities)
 
 
-def _entity(card: markup.ListingCard, neighbourhood: str) -> observation_model.EntityObservation:
+def _entity(card: markup.ListingCard, neighbourhood: str) -> observation_model.EntityObservation | None:
     price = markup.parse_money(card.current_text)
     area = markup.parse_area(card.current_text)
     if price is None or area is None:
-        raise observation_adapter.SourceReadError(f"apartment listing at {card.url} has no price or private area")
+        return None
     rooms = markup.parse_rooms(card.current_text)
     values = [
         observation_model.AttributeValue(_PRICE, observation_model.TypedValue(money=price)),
