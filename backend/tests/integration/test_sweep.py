@@ -10,8 +10,10 @@ import sqlalchemy as sa
 
 from olheidor.application import container as application_container
 from olheidor.application import settings as application_settings
+from olheidor.persistence.hits import repository as hits_repository
 from olheidor.persistence.observation import repository as observation_repository
 from olheidor.persistence.sweep import repository as sweep_repository
+from olheidor.usecase.hits import service as hits_service
 from olheidor.usecase.observation import model as observation_model
 from olheidor.usecase.observation import recorder as observation_recorder
 from olheidor.usecase.sweep import model as sweep_model
@@ -27,16 +29,8 @@ def _naive(instant: datetime.datetime) -> datetime.datetime:
     return instant.astimezone(datetime.UTC).replace(tzinfo=None)
 
 
-async def _rows(
-    container: application_container.Container, query: str, params: dict[str, object] | None = None
-) -> list[dict[str, object]]:
-    async with container.engine.connect() as conn:
-        result = await conn.execute(sa.text(query), params or {})
-        return [dict(row) for row in result.mappings()]
-
-
 async def _source_ids(container: application_container.Container) -> dict[str, int]:
-    rows = await _rows(container, "SELECT id, slug FROM source")
+    rows = await fixtures.query_rows(container, "SELECT id, slug FROM source")
     return {str(row["slug"]): int(row["id"]) for row in rows}
 
 
@@ -46,6 +40,13 @@ async def _seed_subscriptions(container: application_container.Container, *, now
         await conn.execute(
             sa.text(
                 "INSERT INTO watch (id, paused, created_at, updated_at) VALUES (1, 0, :now, :now), (2, 1, :now, :now)"
+            ),
+            {"now": _naive(now)},
+        )
+        await conn.execute(
+            sa.text(
+                "INSERT INTO watch_revision (watch_id, revision, name, concern, created_at) VALUES "
+                "(1, 1, 'Watch 1', 'coffee', :now), (2, 1, 'Watch 2', 'coffee', :now)"
             ),
             {"now": _naive(now)},
         )
@@ -97,8 +98,8 @@ async def test_begin_scan_closes_a_stale_running_scan_and_finish_sets_the_next_c
     repository = sweep_repository.SqlAlchemySweepRepository()
 
     new_scan_id = await container.transaction_template.execute(lambda: repository.begin_scan(1, now=NOW))
-    stale = (await _rows(container, "SELECT * FROM scan WHERE id = 1"))[0]
-    spawned = (await _rows(container, "SELECT * FROM scan WHERE id = :id", {"id": new_scan_id}))[0]
+    stale = (await fixtures.query_rows(container, "SELECT * FROM scan WHERE id = 1"))[0]
+    spawned = (await fixtures.query_rows(container, "SELECT * FROM scan WHERE id = :id", {"id": new_scan_id}))[0]
 
     assert new_scan_id != 1
     assert stale["status"] == "FAILURE"
@@ -122,8 +123,8 @@ async def test_begin_scan_closes_a_stale_running_scan_and_finish_sets_the_next_c
             error_message=None,
         )
     )
-    late_stale = (await _rows(container, "SELECT * FROM scan WHERE id = 1"))[0]
-    still_due = (await _rows(container, "SELECT next_scan_at FROM subscription WHERE id = 1"))[0]
+    late_stale = (await fixtures.query_rows(container, "SELECT * FROM scan WHERE id = 1"))[0]
+    still_due = (await fixtures.query_rows(container, "SELECT next_scan_at FROM subscription WHERE id = 1"))[0]
     assert late_stale["status"] == "FAILURE"
     assert late_stale["hit_count"] == 0
     assert still_due["next_scan_at"] == _naive(NOW)
@@ -141,8 +142,8 @@ async def test_begin_scan_closes_a_stale_running_scan_and_finish_sets_the_next_c
             error_message=None,
         )
     )
-    finished = (await _rows(container, "SELECT * FROM scan WHERE id = :id", {"id": new_scan_id}))[0]
-    subscription = (await _rows(container, "SELECT next_scan_at FROM subscription WHERE id = 1"))[0]
+    finished = (await fixtures.query_rows(container, "SELECT * FROM scan WHERE id = :id", {"id": new_scan_id}))[0]
+    subscription = (await fixtures.query_rows(container, "SELECT next_scan_at FROM subscription WHERE id = 1"))[0]
     assert finished["status"] == "SUCCESS"
     assert finished["coverage"] == "COMPLETE"
     assert finished["finished_at"] == _naive(finished_at)
@@ -176,7 +177,7 @@ async def test_a_sweep_scans_every_due_subscription_once_and_closes_a_stale_runn
 
         assert summary == sweep_model.SweepSummary(scanned=1, succeeded=1, failed=0)
         assert adapter.read_calls == 1
-        scans = await _rows(container, "SELECT * FROM scan ORDER BY id")
+        scans = await fixtures.query_rows(container, "SELECT * FROM scan ORDER BY id")
         assert [row["status"] for row in scans] == ["FAILURE", "FAILURE", "SUCCESS"]
         assert scans[0]["coverage"] == "PARTIAL"
         assert scans[0]["error_message"] == sweep_model.STALE_SCAN_ERROR
@@ -185,15 +186,15 @@ async def test_a_sweep_scans_every_due_subscription_once_and_closes_a_stale_runn
         assert scans[1]["error_message"] == sweep_model.STALE_SCAN_ERROR
         assert scans[2]["coverage"] == "COMPLETE"
         assert scans[2]["subscription_id"] == 1
-        observations = await _rows(container, "SELECT id, scan_id FROM observation")
+        observations = await fixtures.query_rows(container, "SELECT id, scan_id FROM observation")
         assert len(observations) == 2
         assert {row["scan_id"] for row in observations} == {scans[2]["id"]}
-        subscription = (await _rows(container, "SELECT next_scan_at FROM subscription WHERE id = 1"))[0]
+        subscription = (await fixtures.query_rows(container, "SELECT next_scan_at FROM subscription WHERE id = 1"))[0]
         assert subscription["next_scan_at"] == _naive(NEXT_DAY)
 
         again = await container.sweep_service.run()
         assert again == sweep_model.SweepSummary(scanned=0, succeeded=0, failed=0)
-        assert len(await _rows(container, "SELECT id FROM scan")) == 3
+        assert len(await fixtures.query_rows(container, "SELECT id FROM scan")) == 3
     finally:
         await container.aclose()
 
@@ -217,6 +218,10 @@ async def test_a_scan_past_the_deadline_records_failure_and_partial_coverage(
                 container.transaction_template,
                 clock,
             ),
+            hit_evaluator=hits_service.EvaluateScanHits(
+                repository=hits_repository.SqlAlchemyHitRepository(),
+                transactions=container.transaction_template,
+            ),
             transactions=container.transaction_template,
             clock=clock,
             deadline_seconds=0.01,
@@ -225,7 +230,7 @@ async def test_a_scan_past_the_deadline_records_failure_and_partial_coverage(
         summary = await service.run()
 
         assert summary == sweep_model.SweepSummary(scanned=1, succeeded=0, failed=1)
-        scan = (await _rows(container, "SELECT * FROM scan WHERE subscription_id = 1"))[0]
+        scan = (await fixtures.query_rows(container, "SELECT * FROM scan WHERE subscription_id = 1"))[0]
         assert scan["status"] == "FAILURE"
         assert scan["coverage"] == "PARTIAL"
         assert scan["error_message"] == sweep_model.SCAN_DEADLINE_ERROR
@@ -308,10 +313,10 @@ async def test_the_container_wires_nuvemshop_from_the_configured_source_base_url
         summary = await container.sweep_service.run()
 
         assert summary == sweep_model.SweepSummary(scanned=1, succeeded=1, failed=0)
-        scan = (await _rows(container, "SELECT * FROM scan WHERE subscription_id = 1"))[0]
+        scan = (await fixtures.query_rows(container, "SELECT * FROM scan WHERE subscription_id = 1"))[0]
         assert scan["status"] == "SUCCESS"
         assert scan["coverage"] == "PARTIAL"
-        observations = await _rows(container, "SELECT id FROM observation")
+        observations = await fixtures.query_rows(container, "SELECT id FROM observation")
         assert len(observations) == 3
     finally:
         await container.aclose()

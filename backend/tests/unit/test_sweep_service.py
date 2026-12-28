@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 
+from olheidor.usecase.hits import model as hits_model
 from olheidor.usecase.observation import adapter as source_adapter
 from olheidor.usecase.observation import model as observation_model
 from olheidor.usecase.observation import recorder as observation_recorder
@@ -63,12 +64,31 @@ class FakeRepository:
         self.finish_calls.append({"scan_id": scan_id, "subscription_id": subscription_id, **kwargs})
 
 
+class FakeEvaluator:
+    def __init__(self, hits: tuple[hits_model.Hit, ...] = ()) -> None:
+        self.hits = hits
+        self.calls: list[int] = []
+
+    async def execute(self, scan_id: int) -> hits_model.ScanEvaluation:
+        self.calls.append(scan_id)
+        return hits_model.ScanEvaluation(
+            scan_id=scan_id,
+            subscription_id=0,
+            source_slug="bixo",
+            hits=self.hits,
+            suspects=(),
+            remainder=(),
+            unmatched_criteria=0,
+        )
+
+
 def _service(
     repository: FakeRepository,
     resolver: fixtures.StubSourceAdapterResolver,
     store: FakeStore,
     *,
     deadline: float = model.SCAN_DEADLINE_SECONDS,
+    evaluator: FakeEvaluator | None = None,
 ) -> sweep_service.SweepService:
     clock = fixtures.MutableClock(NOW)
     recorder = observation_recorder.RecordSourceSnapshot(store, FakeTransaction(), clock)
@@ -76,6 +96,7 @@ def _service(
         repository=repository,
         adapters=resolver,
         recorder=recorder,
+        hit_evaluator=evaluator or FakeEvaluator(),
         transactions=FakeTransaction(),
         clock=clock,
         deadline_seconds=deadline,
@@ -110,6 +131,42 @@ async def test_scans_every_due_subscription_exactly_once() -> None:
         assert call["coverage"] is model.Coverage.COMPLETE
         assert call["hit_count"] == 0
         assert call["error_message"] is None
+
+
+async def test_a_successful_scan_records_the_evaluation_hit_count() -> None:
+    repository = FakeRepository([model.DueSubscription(id=1, watch_id=10, source=BIXO)])
+    resolver = fixtures.StubSourceAdapterResolver(
+        {"bixo": fixtures.StubSourceAdapter(BIXO, entities=2, declared_total=2)}
+    )
+    hit = hits_model.Hit(
+        entity_id=1,
+        source_entity_id="entity-0",
+        url="https://bixo.example/0",
+        title="Item 0",
+        observation_id=1,
+        triggers=(),
+        values={},
+    )
+    evaluator = FakeEvaluator(hits=(hit, hit))
+    service = _service(repository, resolver, FakeStore(), evaluator=evaluator)
+
+    await service.run()
+
+    assert len(evaluator.calls) == 1
+    assert repository.finish_calls[0]["hit_count"] == 2
+
+
+async def test_a_failed_scan_never_evaluates_hits() -> None:
+    repository = FakeRepository([model.DueSubscription(id=1, watch_id=10, source=BIXO)])
+    resolver = fixtures.StubSourceAdapterResolver(
+        {"bixo": fixtures.StubSourceAdapter(BIXO, error=source_adapter.SourceReadError("store unreachable"))}
+    )
+    evaluator = FakeEvaluator()
+    service = _service(repository, resolver, FakeStore(), evaluator=evaluator)
+
+    await service.run()
+
+    assert evaluator.calls == []
 
 
 async def test_a_read_short_of_the_declared_total_records_partial_coverage() -> None:

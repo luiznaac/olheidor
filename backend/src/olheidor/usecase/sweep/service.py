@@ -8,6 +8,7 @@ from olheidor.usecase.commons import asyncx
 from olheidor.usecase.commons import time as clock_port
 from olheidor.usecase.commons.logging import get_logger
 from olheidor.usecase.configuration import transaction
+from olheidor.usecase.hits import service as hits_service
 from olheidor.usecase.observation import recorder as observation_recorder
 from olheidor.usecase.sweep import gateway, model
 from olheidor.usecase.watch import model as watch_model
@@ -24,6 +25,7 @@ class SweepService:
         repository: gateway.ISweepRepository,
         adapters: gateway.ISourceAdapterResolver,
         recorder: observation_recorder.RecordSourceSnapshot,
+        hit_evaluator: hits_service.EvaluateScanHits,
         transactions: transaction.ITransactionTemplate,
         clock: clock_port.IClock,
         deadline_seconds: float = model.SCAN_DEADLINE_SECONDS,
@@ -31,6 +33,7 @@ class SweepService:
         self._repository = repository
         self._adapters = adapters
         self._recorder = recorder
+        self._hit_evaluator = hit_evaluator
         self._transactions = transactions
         self._clock = clock
         self._deadline_seconds = deadline_seconds
@@ -60,13 +63,16 @@ class SweepService:
         scan_id = await self._transactions.execute(lambda: self._repository.begin_scan(subscription.id, now=started_at))
         status = model.ScanStatus.SUCCESS
         coverage = model.Coverage.PARTIAL
+        hit_count = 0
         error_message: str | None = None
         failure: Exception | None = None
         try:
             async with asyncio.timeout(self._deadline_seconds):
                 adapter = self._adapters.resolve(subscription.source)
                 recorded = await self._recorder.execute(scan_id, adapter)
+                evaluation = await self._hit_evaluator.execute(scan_id)
             coverage = model.coverage_for(recorded.unique_entity_ids, recorded.declared_total)
+            hit_count = len(evaluation.hits)
         except TimeoutError:
             status = model.ScanStatus.FAILURE
             error_message = model.SCAN_DEADLINE_ERROR
@@ -95,7 +101,7 @@ class SweepService:
                 next_scan_at=watch_model.next_daily_scan(finished_at),
                 status=status,
                 coverage=coverage,
-                hit_count=0,
+                hit_count=hit_count,
                 error_message=error_message,
             )
         )

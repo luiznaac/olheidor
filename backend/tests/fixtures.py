@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
+import sqlalchemy as sa
 import werkzeug
 from opentelemetry.sdk._logs import ReadableLogRecord
 from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter
@@ -18,9 +19,40 @@ from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from olheidor.application.settings import Settings
 from olheidor.application.telemetry import Telemetry
 from olheidor.usecase.health.checker import HealthCheckResult
+from olheidor.usecase.hits import model as hits_model
 from olheidor.usecase.observation import model as observation_model
 
 BIXO_SOURCE = observation_model.SourceDescriptor(slug="bixo", name="Bixo Café", platform="nuvemshop")
+HITS_AT = datetime(2026, 12, 28, 6, 0, tzinfo=UTC)
+
+
+def money_value(amount: str) -> observation_model.TypedValue:
+    return observation_model.TypedValue(money=decimal.Decimal(amount))
+
+
+def observation_snapshot(
+    observation_id: int,
+    values: Mapping[str, observation_model.TypedValue],
+    *,
+    is_suspect: bool = False,
+) -> hits_model.ObservationSnapshot:
+    return hits_model.ObservationSnapshot(
+        id=observation_id,
+        observed_at=HITS_AT,
+        is_suspect=is_suspect,
+        values=dict(values),
+    )
+
+
+async def query_rows(
+    container: Any,
+    query: str,
+    params: dict[str, object] | None = None,
+) -> list[dict[str, object]]:
+    async with container.engine.connect() as conn:
+        result = await conn.execute(sa.text(query), params or {})
+        return [dict(row) for row in result.mappings()]
+
 
 OBSERVATION_STORE_TABLES = frozenset(
     {
