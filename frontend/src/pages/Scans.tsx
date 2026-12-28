@@ -1,41 +1,21 @@
+// PROTOTYPE ONLY — hosts the scans variants; live API data falls back to fixtures.
+import { useSearchParams } from "react-router-dom";
 import { useScans } from "../api/queries.ts";
-import { Panel } from "../components/Panel.tsx";
-import { formatTimestamp } from "../lib/format.ts";
-
-function formatDuration(durationMs: number | null): string {
-  if (durationMs === null) return "—";
-  return `${(durationMs / 1000).toFixed(1)} s`;
-}
+import { PrototypeSwitcher } from "../components/PrototypeSwitcher.tsx";
+import { PROTOTYPE_SCANS } from "./prototype/fixtures.ts";
+import { SCANS_VARIANTS, ScansVariant, type ScansVariantKey } from "./prototype/ScansVariants.tsx";
 
 export function Scans() {
+  const [params] = useSearchParams();
+  const requested = params.get("variant");
+  const variant: ScansVariantKey =
+    SCANS_VARIANTS.find((option) => option.key === requested)?.key ?? "A";
   const scans = useScans();
 
-  if (scans.isLoading) return <Panel title="Scans">Loading…</Panel>;
-  if (scans.error) return <Panel title="Scans">Error: {scans.error.message}</Panel>;
-
   return (
-    <Panel title="Scans">
-      {scans.data?.length === 0 && <p className="text-sm text-slate-400">No scans yet.</p>}
-      <div className="space-y-2 text-sm">
-        {scans.data?.map((scan) => (
-          <article key={scan.id} className="rounded border border-slate-800 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-medium text-slate-100">{scan.watch_name}</span>
-              <span className="text-slate-500">{formatTimestamp(scan.started_at)}</span>
-            </div>
-            <div className="mt-1 flex flex-wrap gap-3 text-slate-400">
-              <span>{scan.source_slug}</span>
-              <span>status: {scan.status}</span>
-              <span>coverage: {scan.coverage ?? "—"}</span>
-              <span>hits: {scan.hit_count}</span>
-              <span>duration: {formatDuration(scan.duration_ms)}</span>
-            </div>
-            {scan.error_message !== null && (
-              <p className="mt-1 text-rose-400">{scan.error_message}</p>
-            )}
-          </article>
-        ))}
-      </div>
-    </Panel>
+    <>
+      <ScansVariant variant={variant} scans={scans.data?.length ? scans.data : PROTOTYPE_SCANS} />
+      <PrototypeSwitcher variants={SCANS_VARIANTS} />
+    </>
   );
 }

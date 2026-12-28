@@ -9,7 +9,7 @@ const NAV = [
 
 export function Layout() {
   return (
-    <div className="mx-auto min-h-screen max-w-3xl px-4 py-8">
+    <div className="mx-auto min-h-screen max-w-6xl px-4 py-8 pb-20">
       <header className="mb-6 flex items-center justify-between gap-4">
         <h1 className="text-lg font-semibold">olheidor</h1>
         <nav className="flex gap-4 text-sm">

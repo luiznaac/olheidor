@@ -1,28 +1,39 @@
-import { useHealth } from "../api/queries.ts";
-import { Panel } from "../components/Panel.tsx";
-import { formatHealthStatus } from "../lib/format.ts";
+// PROTOTYPE ONLY — hosts the dashboard variants; live API data falls back to fixtures.
+import { useSearchParams } from "react-router-dom";
+import { useHealth, useScans, useSubscriptions, useWatches } from "../api/queries.ts";
+import { PrototypeSwitcher } from "../components/PrototypeSwitcher.tsx";
+import {
+  DASHBOARD_VARIANTS,
+  DashboardVariant,
+  type DashboardVariantKey,
+} from "./prototype/DashboardVariants.tsx";
+import {
+  PROTOTYPE_HEALTH,
+  PROTOTYPE_SCANS,
+  PROTOTYPE_SUBSCRIPTIONS,
+  PROTOTYPE_WATCHES,
+} from "./prototype/fixtures.ts";
 
-// The health-check vertical slice: usecase -> gateway/client -> TanStack Query -> this page. Keep
-// this working end-to-end — it's the reference example for "how do I wire a new API call through
-// every layer", the frontend equivalent of the health check in the kotlin/python scaffolds.
 export function Dashboard() {
-  const { data, isLoading, error } = useHealth();
-
-  if (isLoading) return <Panel title="Health">Loading…</Panel>;
-  if (error) return <Panel title="Health">Error: {(error as Error).message}</Panel>;
+  const [params] = useSearchParams();
+  const requested = params.get("variant");
+  const variant: DashboardVariantKey =
+    DASHBOARD_VARIANTS.find((option) => option.key === requested)?.key ?? "A";
+  const health = useHealth();
+  const watches = useWatches();
+  const subscriptions = useSubscriptions();
+  const scans = useScans();
 
   return (
-    <Panel title="Health">
-      <ul className="space-y-1 text-sm">
-        {data?.map((check) => (
-          <li key={check.name} className="flex justify-between">
-            <span>{check.name}</span>
-            <span className={check.is_healthy ? "text-emerald-400" : "text-rose-400"}>
-              {formatHealthStatus(check.is_healthy)}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </Panel>
+    <>
+      <DashboardVariant
+        variant={variant}
+        health={health.data ?? PROTOTYPE_HEALTH}
+        watches={watches.data?.length ? watches.data : PROTOTYPE_WATCHES}
+        subscriptions={subscriptions.data?.length ? subscriptions.data : PROTOTYPE_SUBSCRIPTIONS}
+        scans={scans.data?.length ? scans.data : PROTOTYPE_SCANS}
+      />
+      <PrototypeSwitcher variants={DASHBOARD_VARIANTS} />
+    </>
   );
 }
