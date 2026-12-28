@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatHealthStatus, formatIsoDate } from "./format.ts";
+import { formatHealthStatus, formatIsoDate, formatTimestamp } from "./format.ts";
 
 describe("formatHealthStatus", () => {
   it("formats a healthy result", () => {
@@ -22,5 +22,19 @@ describe("formatIsoDate", () => {
 
   it("renders an empty value as empty", () => {
     expect(formatIsoDate("")).toBe("");
+  });
+});
+
+describe("formatTimestamp", () => {
+  it("renders a timestamp day-first with hours and minutes", () => {
+    expect(formatTimestamp("2026-12-27T06:05:00")).toBe("27/12/2026 06:05");
+  });
+
+  it("passes an unparseable timestamp through untouched", () => {
+    expect(formatTimestamp("not-a-date")).toBe("not-a-date");
+  });
+
+  it("renders an empty timestamp as empty", () => {
+    expect(formatTimestamp("")).toBe("");
   });
 });

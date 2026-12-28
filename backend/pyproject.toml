@@ -63,6 +63,7 @@ test = "pytest"
 check = ["lint", "format-check", "typecheck", "contracts", "test-unit"]
 run = "python -m olheidor.application.boot"
 migrate = "python scripts/migrate.py"
+"seed:acceptance" = "python scripts/seed_acceptance.py"
 "migrate:generate" = "alembic revision --autogenerate"
 revision = "alembic revision"
 

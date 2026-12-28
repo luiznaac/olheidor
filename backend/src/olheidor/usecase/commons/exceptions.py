@@ -16,3 +16,7 @@ class ResourceNotFoundError(DomainError):
 
 class InvalidArgumentError(DomainError):
     pass
+
+
+class DataIntegrityError(DomainError):
+    """A stored row violates an invariant the schema should have prevented."""

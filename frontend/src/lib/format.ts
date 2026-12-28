@@ -13,3 +13,14 @@ export function formatIsoDate(iso: string): string {
   const [year, month, day] = iso.split("-");
   return `${day}/${month}/${year}`;
 }
+
+// Render an instant in the browser's local time as dd/MM/yyyy HH:mm; an unparseable value passes
+// through untouched so a missing timestamp never hides the problem.
+export function formatTimestamp(iso: string): string {
+  if (iso === "") return iso;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const day = `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+  return `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
