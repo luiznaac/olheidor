@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import datetime
+import logging
 
+import pytest
+
+from olheidor.usecase.briefing import model as briefing_model
 from olheidor.usecase.hits import model as hits_model
 from olheidor.usecase.observation import adapter as source_adapter
 from olheidor.usecase.observation import model as observation_model
@@ -82,6 +86,14 @@ class FakeEvaluator:
         )
 
 
+class FakeBriefingDelivery:
+    def __init__(self) -> None:
+        self.reports: list[briefing_model.WatchScanReport] = []
+
+    async def deliver(self, report: briefing_model.WatchScanReport) -> None:
+        self.reports.append(report)
+
+
 def _service(
     repository: FakeRepository,
     resolver: fixtures.StubSourceAdapterResolver,
@@ -89,6 +101,7 @@ def _service(
     *,
     deadline: float = model.SCAN_DEADLINE_SECONDS,
     evaluator: FakeEvaluator | None = None,
+    briefing_delivery: FakeBriefingDelivery | None = None,
 ) -> sweep_service.SweepService:
     clock = fixtures.MutableClock(NOW)
     recorder = observation_recorder.RecordSourceSnapshot(store, FakeTransaction(), clock)
@@ -97,6 +110,7 @@ def _service(
         adapters=resolver,
         recorder=recorder,
         hit_evaluator=evaluator or FakeEvaluator(),
+        briefing_delivery=briefing_delivery or FakeBriefingDelivery(),
         transactions=FakeTransaction(),
         clock=clock,
         deadline_seconds=deadline,
@@ -105,8 +119,8 @@ def _service(
 
 async def test_scans_every_due_subscription_exactly_once() -> None:
     subscriptions = [
-        model.DueSubscription(id=1, watch_id=10, source=BIXO),
-        model.DueSubscription(id=2, watch_id=11, source=OTHER),
+        model.DueSubscription(id=1, watch_id=10, watch_name="Coffee", source=BIXO),
+        model.DueSubscription(id=2, watch_id=11, watch_name="Other", source=OTHER),
     ]
     repository = FakeRepository(subscriptions)
     bixo_adapter = fixtures.StubSourceAdapter(BIXO, entities=2, declared_total=2)
@@ -134,7 +148,7 @@ async def test_scans_every_due_subscription_exactly_once() -> None:
 
 
 async def test_a_successful_scan_records_the_evaluation_hit_count() -> None:
-    repository = FakeRepository([model.DueSubscription(id=1, watch_id=10, source=BIXO)])
+    repository = FakeRepository([model.DueSubscription(id=1, watch_id=10, watch_name="Coffee", source=BIXO)])
     resolver = fixtures.StubSourceAdapterResolver(
         {"bixo": fixtures.StubSourceAdapter(BIXO, entities=2, declared_total=2)}
     )
@@ -157,7 +171,7 @@ async def test_a_successful_scan_records_the_evaluation_hit_count() -> None:
 
 
 async def test_a_failed_scan_never_evaluates_hits() -> None:
-    repository = FakeRepository([model.DueSubscription(id=1, watch_id=10, source=BIXO)])
+    repository = FakeRepository([model.DueSubscription(id=1, watch_id=10, watch_name="Coffee", source=BIXO)])
     resolver = fixtures.StubSourceAdapterResolver(
         {"bixo": fixtures.StubSourceAdapter(BIXO, error=source_adapter.SourceReadError("store unreachable"))}
     )
@@ -170,7 +184,7 @@ async def test_a_failed_scan_never_evaluates_hits() -> None:
 
 
 async def test_a_read_short_of_the_declared_total_records_partial_coverage() -> None:
-    repository = FakeRepository([model.DueSubscription(id=1, watch_id=10, source=BIXO)])
+    repository = FakeRepository([model.DueSubscription(id=1, watch_id=10, watch_name="Coffee", source=BIXO)])
     resolver = fixtures.StubSourceAdapterResolver(
         {"bixo": fixtures.StubSourceAdapter(BIXO, entities=2, declared_total=3)}
     )
@@ -184,7 +198,7 @@ async def test_a_read_short_of_the_declared_total_records_partial_coverage() -> 
 
 
 async def test_a_scan_past_the_deadline_ends_failure_with_partial_coverage() -> None:
-    repository = FakeRepository([model.DueSubscription(id=1, watch_id=10, source=BIXO)])
+    repository = FakeRepository([model.DueSubscription(id=1, watch_id=10, watch_name="Coffee", source=BIXO)])
     resolver = fixtures.StubSourceAdapterResolver({"bixo": fixtures.StubSourceAdapter(BIXO, delay=0.2)})
     service = _service(repository, resolver, FakeStore(), deadline=0.01)
 
@@ -200,8 +214,8 @@ async def test_a_scan_past_the_deadline_ends_failure_with_partial_coverage() -> 
 
 async def test_a_failing_source_does_not_stop_the_other_due_subscriptions() -> None:
     subscriptions = [
-        model.DueSubscription(id=1, watch_id=10, source=BIXO),
-        model.DueSubscription(id=2, watch_id=11, source=OTHER),
+        model.DueSubscription(id=1, watch_id=10, watch_name="Coffee", source=BIXO),
+        model.DueSubscription(id=2, watch_id=11, watch_name="Other", source=OTHER),
     ]
     repository = FakeRepository(subscriptions)
     resolver = fixtures.StubSourceAdapterResolver(
@@ -231,3 +245,63 @@ async def test_no_due_subscriptions_is_a_noop() -> None:
 
     assert summary == model.SweepSummary(scanned=0, succeeded=0, failed=0)
     assert repository.begin_calls == []
+
+
+async def test_delivers_one_briefing_report_per_watch_with_all_its_sources_in_order() -> None:
+    subscriptions = [
+        model.DueSubscription(id=1, watch_id=10, watch_name="Coffee", source=BIXO),
+        model.DueSubscription(id=2, watch_id=10, watch_name="Coffee", source=OTHER),
+        model.DueSubscription(id=3, watch_id=11, watch_name="Other", source=BIXO),
+    ]
+    repository = FakeRepository(subscriptions)
+    resolver = fixtures.StubSourceAdapterResolver(
+        {
+            "bixo": fixtures.StubSourceAdapter(BIXO, entities=1, declared_total=1),
+            "other": fixtures.StubSourceAdapter(OTHER, entities=1, declared_total=1),
+        }
+    )
+    briefing_delivery = FakeBriefingDelivery()
+    service = _service(repository, resolver, FakeStore(), briefing_delivery=briefing_delivery)
+
+    await service.run()
+
+    assert [report.watch_id for report in briefing_delivery.reports] == [10, 11]
+    first = briefing_delivery.reports[0]
+    assert first.watch_name == "Coffee"
+    assert first.scan_time == NOW
+    assert [source.source_slug for source in first.sources] == ["bixo", "other"]
+    assert all(source.status is model.ScanStatus.SUCCESS for source in first.sources)
+    assert all(source.evaluation is not None for source in first.sources)
+    assert [source.source_slug for source in briefing_delivery.reports[1].sources] == ["bixo"]
+
+
+async def test_background_sweep_logs_carry_a_job_id(caplog: pytest.LogCaptureFixture) -> None:
+    repository = FakeRepository([model.DueSubscription(id=1, watch_id=10, watch_name="Coffee", source=BIXO)])
+    resolver = fixtures.StubSourceAdapterResolver(
+        {"bixo": fixtures.StubSourceAdapter(BIXO, error=source_adapter.SourceReadError("store unreachable"))}
+    )
+    service = _service(repository, resolver, FakeStore())
+
+    with caplog.at_level(logging.ERROR):
+        await service.run()
+
+    records = [record for record in caplog.records if record.getMessage() == "scan.failed"]
+    assert records
+    assert records[0].__dict__.get("job.id")
+
+
+async def test_a_failed_scan_is_reported_to_briefing_without_an_evaluation() -> None:
+    repository = FakeRepository([model.DueSubscription(id=1, watch_id=10, watch_name="Coffee", source=BIXO)])
+    resolver = fixtures.StubSourceAdapterResolver(
+        {"bixo": fixtures.StubSourceAdapter(BIXO, error=source_adapter.SourceReadError("store unreachable"))}
+    )
+    briefing_delivery = FakeBriefingDelivery()
+    service = _service(repository, resolver, FakeStore(), briefing_delivery=briefing_delivery)
+
+    await service.run()
+
+    assert len(briefing_delivery.reports) == 1
+    source = briefing_delivery.reports[0].sources[0]
+    assert source.status is model.ScanStatus.FAILURE
+    assert source.error_message == "store unreachable"
+    assert source.evaluation is None

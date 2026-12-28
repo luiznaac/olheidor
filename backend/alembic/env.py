@@ -12,12 +12,13 @@ from alembic import context
 from sqlalchemy.ext import asyncio as sa_asyncio
 
 from olheidor.application import settings as application_settings
-from olheidor.persistence.configuration import base as persistence_base
-from olheidor.persistence.configuration import database as persistence_database
 
 # Populates Base.metadata as a side effect of import — there is no aggregate "models" module (see
 # persistence/configuration/base.py), so every entity module is imported explicitly here. Add a
 # new one whenever a new persistence/<feature>/entity.py is added.
+from olheidor.persistence.briefing import entity as _briefing_entity  # noqa: F401
+from olheidor.persistence.configuration import base as persistence_base
+from olheidor.persistence.configuration import database as persistence_database
 from olheidor.persistence.observation import entity as _observation_entity  # noqa: F401
 
 config = context.config

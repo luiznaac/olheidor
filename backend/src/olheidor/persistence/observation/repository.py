@@ -7,7 +7,7 @@ from collections.abc import Sequence
 
 import sqlalchemy as sa
 
-from olheidor.persistence.configuration import transaction
+from olheidor.persistence.configuration import timestamps, transaction
 from olheidor.persistence.observation import entity
 from olheidor.usecase.observation import model
 
@@ -33,7 +33,7 @@ class SqlAlchemyObservationStore:
             slug=source.slug,
             name=source.name,
             platform=source.platform,
-            created_at=_db_time(observed_at),
+            created_at=timestamps.to_db(observed_at),
         )
         session.add(row)
         await session.flush()
@@ -96,7 +96,7 @@ class SqlAlchemyObservationStore:
             KeyError: If the record carries an attribute code missing from the id map.
         """
         session = transaction.current_session()
-        at = _db_time(record.observed_at)
+        at = timestamps.to_db(record.observed_at)
         entity_row = (
             await session.execute(
                 sa.select(entity.EntityEntity).where(
@@ -170,9 +170,3 @@ def _assign_typed(
     row.integer_value = value.integer
     row.text_value = value.text
     row.enum_value = value.enum
-
-
-def _db_time(value: datetime.datetime) -> datetime.datetime:
-    if value.tzinfo is None:
-        return value
-    return value.astimezone(datetime.UTC).replace(tzinfo=None)

@@ -6,9 +6,9 @@ migration-vs-entity drift guard is `tests/integration/test_migrations.py`.
 
 from __future__ import annotations
 
+# Importing the modules populates `Base.metadata`.
+from olheidor.persistence.briefing import entity as _briefing_entity  # noqa: F401
 from olheidor.persistence.configuration import base as persistence_base
-
-# Importing the module populates `Base.metadata`.
 from olheidor.persistence.observation import entity as _entity  # noqa: F401
 from tests.fixtures import OBSERVATION_STORE_TABLES, TYPED_VALUE_COLUMNS
 

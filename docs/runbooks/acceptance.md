@@ -16,7 +16,9 @@ order. The runner owns its browser, so no browser section lives here.
 - **Env fixtures**: every backend setting has a dev default; MySQL runs as `root` with an empty
   password. Chameidor is not booted: `GATEWAYS__CHAMEIDOR__TOKEN` stays unset so boot skips
   sweep-task registration, and `CHAMEIDOR_TOKEN` defaults to the dev fixture that protects
-  `POST /sweep`. A scan of a source needs its base URL in `SOURCES__BASE_URLS`.
+  `POST /sweep`. A scan of a source needs its base URL in `SOURCES__BASE_URLS`. Hermes is not
+  booted: `GATEWAYS__HERMES__URL` and `WATCHER_WEBHOOK_SECRET` keep their dev defaults; a briefing
+  POST to the absent route records one `briefing_error` row and is not retried.
 - **SPA / API wiring**: the Vite dev server proxies `/api/*` to the backend on `<api-port>`
   (`VITE_API_TARGET`); its bind port is the canonical dev-tool port `5273`. Browser `start_url` is
   `http://localhost:5273/`.

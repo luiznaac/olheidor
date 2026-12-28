@@ -18,6 +18,7 @@ from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 
 from olheidor.application.settings import Settings
 from olheidor.application.telemetry import Telemetry
+from olheidor.usecase.briefing import model as briefing_model
 from olheidor.usecase.health.checker import HealthCheckResult
 from olheidor.usecase.hits import model as hits_model
 from olheidor.usecase.observation import model as observation_model
@@ -69,6 +70,7 @@ OBSERVATION_STORE_TABLES = frozenset(
         "trigger",
         "subscription",
         "scan",
+        "briefing_error",
     }
 )
 TYPED_VALUE_COLUMNS = frozenset({"money_value", "area_value", "integer_value", "text_value", "enum_value"})
@@ -231,3 +233,11 @@ class StubSourceAdapterResolver:
     def resolve(self, source: observation_model.SourceDescriptor) -> StubSourceAdapter:
         self.resolve_calls.append(source.slug)
         return self.adapters[source.slug]
+
+
+class StubBriefingGateway:
+    def __init__(self) -> None:
+        self.sent: list[tuple[briefing_model.Briefing, datetime]] = []
+
+    async def send(self, briefing: briefing_model.Briefing, *, sent_at: datetime) -> None:
+        self.sent.append((briefing, sent_at))

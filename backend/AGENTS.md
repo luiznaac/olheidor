@@ -111,6 +111,8 @@ uv run poe test             # everything
 | `gateways.chameidor.token` | `GATEWAYS__CHAMEIDOR__TOKEN` | empty — olheidor's Bearer token in chameidor's registry; unset skips boot task registration |
 | `gateways.chameidor.callback_host` | `GATEWAYS__CHAMEIDOR__CALLBACK_HOST` | unset — derived `localhost:<HTTP_PORT>` (no scheme) |
 | `chameidor_token` | `CHAMEIDOR_TOKEN` | dev/test fixture `dev-chameidor-fixture-token`; **required in prod** — chameidor's identity token verified on `POST /sweep` |
+| `gateways.hermes.url` | `GATEWAYS__HERMES__URL` | `http://hermes:8644/webhooks/watcher-brief` |
+| `watcher_webhook_secret` | `WATCHER_WEBHOOK_SECRET` | dev/test fixture; **required in prod** — HMAC secret (Vault key `watcher_webhook_secret`) for the Hermes `watcher-brief` route |
 | `sources.base_urls` | `SOURCES__BASE_URLS` (JSON map) | `{}` — source slug → base URL the sweep adapter reads |
 | `telemetry.service_name` | `OTEL_SERVICE_NAME` | `olheidor` (the lane token) |
 | `telemetry.endpoint` | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` in dev; **required in prod** |
@@ -119,6 +121,8 @@ uv run poe test             # everything
 `Settings.app_host` is what the composition root hands `AppHealthGateway`: an explicit `GATEWAYS__APP__HOST` wins (container/deploy), otherwise the self-health URL follows `HTTP_PORT`. `Settings.telemetry` is the typed reader of the standard `OTEL_*` names — do not read `os.environ` for telemetry anywhere else.
 
 The sweep is scheduled by chameidor: on boot with `GATEWAYS__CHAMEIDOR__TOKEN` set, the composition root idempotently registers one periodic task (`0 6 * * *`, `POST /sweep` on `chameidor_callback_host`) when no task with the same host, endpoint and cron exists; a chameidor outage logs a WARN and never blocks the boot. `POST /sweep` requires chameidor's own Bearer token from `CHAMEIDOR_TOKEN` (`Settings.sweep_callback_token` falls back to the dev fixture only outside prod and fails the boot there without it). Nuvemshop sources resolve their base URL from `SOURCES__BASE_URLS`; a source missing from the map fails its scan row without stopping the other subscriptions.
+
+One finished watch scan composes a briefing and POSTs it signed to `GATEWAYS__HERMES__URL` (Standard Webhooks headers under the route's `generic` pin: `webhook-id` = derived `X-Request-ID`, `webhook-timestamp`, and `webhook-signature` = HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<body>`); `Settings.briefing_webhook_secret` reads `WATCHER_WEBHOOK_SECRET` (Vault key `watcher_webhook_secret`), falling back to the dev fixture outside prod and failing the boot there without it. Zero hits post nothing; a failed POST records one `briefing_error` row and is not retried. Hermes delivers the payload's `text` (numbered `parts`) to #pingos.
 
 ### Ports (canonical family table)
 
