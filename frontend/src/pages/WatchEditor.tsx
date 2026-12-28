@@ -132,8 +132,7 @@ function RevisionHistory({
   );
 }
 
-interface WatchFormProps {
-  mode: "new" | "edit";
+interface WatchFormBaseProps {
   initial: WatchFormState;
   sources: Source[];
   attributes: Attribute[];
@@ -141,22 +140,14 @@ interface WatchFormProps {
   busy: boolean;
   serverError: string | null;
   onSubmit: (payload: WatchPayload) => void;
-  revisions?: WatchRevision[];
-  currentRevisionId?: number;
 }
 
-function WatchForm({
-  mode,
-  initial,
-  sources,
-  attributes,
-  submitLabel,
-  busy,
-  serverError,
-  onSubmit,
-  revisions,
-  currentRevisionId,
-}: WatchFormProps) {
+type WatchFormProps =
+  | ({ mode: "new" } & WatchFormBaseProps)
+  | ({ mode: "edit"; revisions: WatchRevision[]; currentRevisionId: number } & WatchFormBaseProps);
+
+function WatchForm(props: WatchFormProps) {
+  const { mode, initial, sources, attributes, submitLabel, busy, serverError, onSubmit } = props;
   const [form, setForm] = useState<EditableForm>(() => toEditable(initial));
   const [fieldErrors, setFieldErrors] = useState<string[]>([]);
   const numericAttributes = attributes.filter((attribute) =>
@@ -545,14 +536,14 @@ function WatchForm({
           </pre>
         </section>
 
-        {mode === "edit" && (
+        {props.mode === "edit" && (
           <section className="rounded-xl border border-slate-800 bg-slate-900 p-4">
             <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">
               Revisions
             </h2>
             <RevisionHistory
-              revisions={revisions ?? []}
-              currentRevisionId={currentRevisionId ?? null}
+              revisions={props.revisions}
+              currentRevisionId={props.currentRevisionId}
             />
           </section>
         )}

@@ -1,19 +1,9 @@
 import { Link } from "react-router-dom";
 import { useScans } from "../api/queries.ts";
-import type { Scan } from "../api/types.ts";
 import { Panel } from "../components/Panel.tsx";
-import { formatDuration, formatTimestamp } from "../lib/format.ts";
-import { groupScansByDay } from "../lib/ops.ts";
-
-function statusBadge(scan: Scan): string {
-  if (scan.status === "FAILURE") return "bg-rose-500/15 text-rose-300 border-rose-500/30";
-  if (scan.coverage === "PARTIAL") return "bg-amber-400/15 text-amber-200 border-amber-400/30";
-  return "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
-}
-
-function timeOf(iso: string): string {
-  return formatTimestamp(iso).split(" ")[1] ?? "";
-}
+import { SCAN_TONE_BADGE, SCAN_TONE_BAR } from "../components/scanTone.ts";
+import { formatDuration, formatTime } from "../lib/format.ts";
+import { groupScansByDay, scanTone, summarizeScans } from "../lib/ops.ts";
 
 export function Scans() {
   const scans = useScans();
@@ -36,9 +26,7 @@ export function Scans() {
       {groups.length === 0 && <p className="text-sm text-slate-400">No scans yet.</p>}
 
       {groups.map((group) => {
-        const hits = group.scans.reduce((total, scan) => total + scan.hit_count, 0);
-        const failures = group.scans.filter((scan) => scan.status === "FAILURE").length;
-        const partials = group.scans.filter((scan) => scan.coverage === "PARTIAL").length;
+        const totals = summarizeScans(group.scans);
         const maxDuration = Math.max(...group.scans.map((scan) => scan.duration_ms ?? 0), 1);
 
         return (
@@ -46,9 +34,13 @@ export function Scans() {
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-sm font-medium text-slate-100">Sweep · {group.day}</h2>
               <p className="text-xs text-slate-500">
-                {group.scans.length} scans · <span className="text-amber-200">{hits} hits</span>
-                {failures > 0 && <span className="text-rose-300"> · {failures} failed</span>}
-                {partials > 0 && <span className="text-amber-300"> · {partials} partial</span>}
+                {totals.count} scans · <span className="text-amber-200">{totals.hits} hits</span>
+                {totals.failures > 0 && (
+                  <span className="text-rose-300"> · {totals.failures} failed</span>
+                )}
+                {totals.partials > 0 && (
+                  <span className="text-amber-300"> · {totals.partials} partial</span>
+                )}
               </p>
             </div>
             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -70,13 +62,14 @@ export function Scans() {
                           </Link>
                         </p>
                         <p className="text-xs text-slate-500">
-                          {scan.source_slug} · {timeOf(scan.started_at)}
+                          {scan.source_slug} · {formatTime(scan.started_at)} · coverage{" "}
+                          {scan.coverage ?? "—"}
                         </p>
                       </div>
                       <span
-                        className={`rounded border px-1.5 py-0.5 text-[10px] uppercase tracking-wide ${statusBadge(scan)}`}
+                        className={`rounded border px-1.5 py-0.5 text-[10px] uppercase tracking-wide ${SCAN_TONE_BADGE[scanTone(scan)]}`}
                       >
-                        {scan.status === "FAILURE" ? "failure" : (scan.coverage ?? scan.status)}
+                        {scan.status}
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-xs">
@@ -93,13 +86,7 @@ export function Scans() {
                     </div>
                     <div className="h-1 overflow-hidden rounded bg-slate-800">
                       <div
-                        className={
-                          scan.status === "FAILURE"
-                            ? "h-full bg-rose-500"
-                            : scan.coverage === "PARTIAL"
-                              ? "h-full bg-amber-400"
-                              : "h-full bg-emerald-500"
-                        }
+                        className={SCAN_TONE_BAR[scanTone(scan)]}
                         style={{ width: `${width}%` }}
                       />
                     </div>

@@ -1,16 +1,17 @@
 import { Link } from "react-router-dom";
 import { useHealth, useScans, useSubscriptions, useWatches } from "../api/queries.ts";
-import type { Scan } from "../api/types.ts";
 import { Panel } from "../components/Panel.tsx";
-import { formatDuration, formatTimestamp } from "../lib/format.ts";
-import { latestScanPerSource, latestSweepScans, nextSweepAt, summarizeWatch } from "../lib/ops.ts";
-
-function statusColor(scan: Scan | undefined): string {
-  if (scan === undefined) return "text-slate-600";
-  if (scan.status === "FAILURE") return "text-rose-400";
-  if (scan.coverage === "PARTIAL") return "text-amber-300";
-  return "text-emerald-400";
-}
+import { SCAN_TONE_TEXT } from "../components/scanTone.ts";
+import { formatDuration, formatHealthStatus, formatTimestamp } from "../lib/format.ts";
+import {
+  latestSweepScans,
+  nextSweepAt,
+  scanTone,
+  summarizeScans,
+  summarizeSubscriptions,
+  summarizeWatch,
+  watchSourceStatuses,
+} from "../lib/ops.ts";
 
 export function Dashboard() {
   const health = useHealth();
@@ -34,16 +35,13 @@ export function Dashboard() {
   const unhealthy = healthChecks.filter((check) => !check.is_healthy);
   const recent = allScans.slice(0, 8);
 
-  const sweepScans = latestSweepScans(allScans);
-  const sweepHits = sweepScans.reduce((total, scan) => total + scan.hit_count, 0);
-  const sweepWatches = new Set(sweepScans.map((scan) => scan.watch_id)).size;
-  const sweepFailures = sweepScans.filter((scan) => scan.status === "FAILURE").length;
-  const sweepPartials = sweepScans.filter((scan) => scan.coverage === "PARTIAL").length;
+  const sweep = summarizeScans(latestSweepScans(allScans));
+  const subscriptionTotals = summarizeSubscriptions(allSubscriptions);
 
   const summaries = allWatches.map((watch) => ({
     watch,
     summary: summarizeWatch(watch, allSubscriptions, allScans),
-    latest: latestScanPerSource(watch.id, allScans),
+    sources: watchSourceStatuses(watch, allSubscriptions, allScans),
   }));
 
   return (
@@ -64,8 +62,8 @@ export function Dashboard() {
           <h2 className="text-xs uppercase tracking-wide text-slate-500">Health</h2>
           <ul className="mt-2 space-y-1 text-sm">
             {healthChecks.map((check) => (
-              <li key={check.name} className="flex items-center justify-between gap-2">
-                <span className="text-slate-300">{check.name}</span>
+              <li key={check.service_name} className="flex items-center justify-between gap-2">
+                <span className="text-slate-300">{check.service_name}</span>
                 <span
                   className={
                     check.is_healthy
@@ -80,7 +78,7 @@ export function Dashboard() {
                         : "inline-block h-1.5 w-1.5 rounded-full bg-rose-400"
                     }
                   />
-                  {check.is_healthy ? "healthy" : "unhealthy"}
+                  {formatHealthStatus(check.is_healthy)}
                 </span>
               </li>
             ))}
@@ -94,24 +92,18 @@ export function Dashboard() {
 
         <section className="rounded-xl border border-slate-800 bg-slate-900 p-4">
           <h2 className="text-xs uppercase tracking-wide text-slate-500">Latest sweep</h2>
-          <p className="mt-2 text-3xl font-semibold text-slate-100">{sweepHits}</p>
-          <p className="text-xs text-slate-400">hits across {sweepWatches} watches</p>
+          <p className="mt-2 text-3xl font-semibold text-slate-100">{sweep.hits}</p>
+          <p className="text-xs text-slate-400">hits across {sweep.watches} watches</p>
           <p className="mt-2 text-xs text-slate-500">
-            {sweepFailures} failed · {sweepPartials} partial coverage
+            {sweep.failures} failed · {sweep.partials} partial coverage
           </p>
         </section>
 
         <section className="rounded-xl border border-slate-800 bg-slate-900 p-4">
           <h2 className="text-xs uppercase tracking-wide text-slate-500">Subscriptions</h2>
-          <p className="mt-2 text-3xl font-semibold text-slate-100">
-            {allSubscriptions.filter((subscription) => subscription.state === "active").length}
-          </p>
+          <p className="mt-2 text-3xl font-semibold text-slate-100">{subscriptionTotals.active}</p>
           <p className="text-xs text-slate-400">
-            active ·{" "}
-            {allSubscriptions.filter((subscription) => subscription.state === "paused").length}{" "}
-            paused ·{" "}
-            {allSubscriptions.filter((subscription) => subscription.state === "retired").length}{" "}
-            retired
+            active · {subscriptionTotals.paused} paused · {subscriptionTotals.retired} retired
           </p>
         </section>
       </div>
@@ -126,7 +118,7 @@ export function Dashboard() {
       )}
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {summaries.map(({ watch, summary, latest }) => (
+        {summaries.map(({ watch, summary, sources }) => (
           <article
             key={watch.id}
             className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900 p-4"
@@ -157,21 +149,28 @@ export function Dashboard() {
               )}
             </p>
             <div className="flex flex-wrap gap-1">
-              {latest.map((scan) => (
-                <span
-                  key={scan.source_slug}
-                  title={`${scan.source_slug}: ${scan.status} · ${scan.coverage ?? "—"} · ${scan.hit_count} hits`}
-                  className={`rounded border border-slate-800 px-1.5 py-0.5 text-[10px] ${statusColor(scan)}`}
-                >
-                  {scan.source_slug}
-                  {scan.hit_count > 0 && (
-                    <span className="ml-1 font-semibold">+{scan.hit_count}</span>
-                  )}
-                </span>
-              ))}
-              {latest.length === 0 && (
-                <span className="text-xs text-slate-600">no scans recorded</span>
+              {sources.map(({ sourceSlug, scan }) =>
+                scan === null ? (
+                  <span
+                    key={sourceSlug}
+                    className="rounded border border-slate-800 px-1.5 py-0.5 text-[10px] text-slate-600"
+                  >
+                    {sourceSlug} · unscanned
+                  </span>
+                ) : (
+                  <span
+                    key={sourceSlug}
+                    title={`${sourceSlug}: ${scan.status} · ${scan.coverage ?? "—"} · ${scan.hit_count} hits`}
+                    className={`rounded border border-slate-800 px-1.5 py-0.5 text-[10px] ${SCAN_TONE_TEXT[scanTone(scan)]}`}
+                  >
+                    {sourceSlug}
+                    {scan.hit_count > 0 && (
+                      <span className="ml-1 font-semibold">+{scan.hit_count}</span>
+                    )}
+                  </span>
+                ),
               )}
+              {sources.length === 0 && <span className="text-xs text-slate-600">no sources</span>}
             </div>
             <div className="mt-auto flex items-center justify-between text-xs text-slate-500">
               <span>
@@ -220,13 +219,11 @@ export function Dashboard() {
                     </td>
                     <td className="px-2 py-1.5">{scan.watch_name}</td>
                     <td className="px-2 py-1.5 text-slate-400">{scan.source_slug}</td>
-                    <td
-                      className={`px-2 py-1.5 ${scan.status === "FAILURE" ? "text-rose-400" : "text-emerald-400"}`}
-                    >
+                    <td className={`px-2 py-1.5 ${SCAN_TONE_TEXT[scanTone(scan)]}`}>
                       {scan.status}
                     </td>
                     <td
-                      className={`px-2 py-1.5 ${scan.coverage === "PARTIAL" ? "text-amber-300" : "text-slate-400"}`}
+                      className={`px-2 py-1.5 ${scan.coverage === "PARTIAL" ? SCAN_TONE_TEXT.partial : "text-slate-400"}`}
                     >
                       {scan.coverage ?? "—"}
                     </td>
