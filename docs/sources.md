@@ -39,6 +39,7 @@ What each source is, how it is read, and which fields a read actually returns. P
 ## Traps that apply everywhere
 
 - A listing card can omit its private area (Chaves na Mão's Pinheirinho grid, 2026-12-28); the adapter drops a card without a price or private area instead of failing the read, leaving coverage `PARTIAL`.
+- Cards mix Brazilian and dot-decimal numbers: Chaves na Mão card titles carry `R$429900.00` / `43.74 m2` beside the rendered `R$ 429.900` / `43,74 m²`; the markup parsers accept both formats.
 - No used apartment listing publishes a declared list price except PipeImob's badge; a development's `A partir de` card is a floor price, not a listing's list price, and is dropped at the adapter.
 - One listing, many sites: the PipeImob network duplicates every listing across broker domains at prices that are not identical.
 

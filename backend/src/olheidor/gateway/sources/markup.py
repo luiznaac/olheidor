@@ -35,8 +35,8 @@ _STRUCK_CLASS_HINTS = ("old", "strike", "riscado")
 _TOTAL_CLASS_HINTS = ("total", "result", "count")
 _TITLE_TAGS = frozenset({"h1", "h2", "h3", "h4", "h5", "h6"})
 _DETAIL_PATTERN = re.compile(r"/(?:imovel|imóvel|apartamento|anuncio|anúncio|listing|property)/", re.IGNORECASE)
-_MONEY_PATTERN = re.compile(r"R\$\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:,\d{1,2})?)")
-_AREA_PATTERN = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d{1,2})?)\s*m(?:²|2)(?!\d)", re.IGNORECASE)
+_MONEY_PATTERN = re.compile(r"R\$\s*(\d[\d.,]*\d|\d)")
+_AREA_PATTERN = re.compile(r"(?<![\d.,])(\d[\d.,]*\d|\d)\s*m(?:²|2)(?!\d)", re.IGNORECASE)
 _ROOMS_PATTERN = re.compile(r"(?<!\d)(\d{1,2})\s*(?:quartos?|dormit[óo]rios?|qto?s?)\b", re.IGNORECASE)
 _REF_PATTERN = re.compile(r"\bref(?:er[eê]ncia)?\.?\s*:?\s*([A-Za-z0-9.-]+)", re.IGNORECASE)
 _TOTAL_WORDS = r"im[óo]ve(?:l|is)|apartamentos?|resultados?|an[úu]ncios?"
@@ -209,11 +209,12 @@ def _parse_integer_token(token: str) -> int:
 
 
 def parse_money(value: str) -> decimal.Decimal | None:
-    """Parse the first Brazilian real amount in the text."""
+    """Parse the first real amount in the text, accepting Brazilian and dot-decimal formats."""
     match = _MONEY_PATTERN.search(value)
     if match is None:
         return None
-    return _brazilian_decimal(match.group(1)).quantize(_CENT)
+    amount = _parse_amount(match.group(1))
+    return None if amount is None else amount.quantize(_CENT)
 
 
 def parse_area(value: str) -> decimal.Decimal | None:
@@ -225,8 +226,14 @@ def parse_area(value: str) -> decimal.Decimal | None:
     if private is not None:
         for match in matches:
             if abs(match.start() - private.start()) <= 40:
-                return _brazilian_decimal(match.group(1)).quantize(_CENT)
-    return _brazilian_decimal(matches[0].group(1)).quantize(_CENT)
+                amount = _parse_amount(match.group(1))
+                if amount is not None:
+                    return amount.quantize(_CENT)
+    for match in matches:
+        amount = _parse_amount(match.group(1))
+        if amount is not None:
+            return amount.quantize(_CENT)
+    return None
 
 
 def parse_rooms(value: str) -> int | None:
@@ -235,8 +242,21 @@ def parse_rooms(value: str) -> int | None:
     return int(match.group(1)) if match is not None else None
 
 
-def _brazilian_decimal(token: str) -> decimal.Decimal:
-    return decimal.Decimal(token.replace(".", "").replace(",", "."))
+def _parse_amount(token: str) -> decimal.Decimal | None:
+    value = token.strip()
+    try:
+        if "," in value and "." in value:
+            if value.rfind(",") > value.rfind("."):
+                return decimal.Decimal(value.replace(".", "").replace(",", "."))
+            return decimal.Decimal(value.replace(",", ""))
+        if "," in value:
+            return decimal.Decimal(value.replace(",", "."))
+        parts = value.split(".")
+        if len(parts) > 1 and 1 <= len(parts[0]) <= 3 and all(len(part) == 3 for part in parts[1:]):
+            return decimal.Decimal("".join(parts))
+        return decimal.Decimal(value)
+    except decimal.InvalidOperation:
+        return None
 
 
 def slugify(value: str) -> str:
