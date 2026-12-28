@@ -30,6 +30,13 @@ def _values(snapshot: model.SourceSnapshot) -> dict[str, dict[str, object]]:
     }
 
 
+_EXPECTED_BIXO_VALUES: dict[str, dict[str, object]] = {
+    "1001": {"price": decimal.Decimal("68.90"), "category": "CAFÉS ESPECIAIS"},
+    "1002": {"price": decimal.Decimal("189.90"), "category": "CAFÉS ESPECIAIS"},
+    "2001": {"price": decimal.Decimal("155.72"), "category": "CAFÉS ESPECIAIS"},
+}
+
+
 async def test_declares_price_and_category_but_no_list_price(httpserver: pytest_httpserver.HTTPServer) -> None:
     base_url = fixtures.register_nuvemshop_store(httpserver)
     async with http_client.build_http_client() as client:
@@ -79,11 +86,25 @@ async def test_category_comes_from_the_collection_page_not_the_payload(
 ) -> None:
     snapshot = await _read(httpserver)
 
-    assert _values(snapshot) == {
-        "1001": {"price": decimal.Decimal("68.90"), "category": "CAFÉS ESPECIAIS"},
-        "1002": {"price": decimal.Decimal("189.90"), "category": "CAFÉS ESPECIAIS"},
-        "2001": {"price": decimal.Decimal("155.72"), "category": "CAFÉS ESPECIAIS"},
-    }
+    assert _values(snapshot) == _EXPECTED_BIXO_VALUES
+
+
+@pytest.mark.parametrize("gone_status", [404, 410])
+async def test_a_gone_collection_page_is_skipped_and_other_collections_still_categorise(
+    httpserver: pytest_httpserver.HTTPServer,
+    gone_status: int,
+) -> None:
+    base_url = fixtures.register_nuvemshop_store(
+        httpserver,
+        gone_pages=("/receitas/",),
+        gone_status=gone_status,
+    )
+    async with http_client.build_http_client() as client:
+        adapter = nuvemshop_adapter.NuvemshopAdapter(client, store=fixtures.BIXO_SOURCE, base_url=base_url)
+        snapshot = await adapter.read()
+
+    assert [entity.source_entity_id for entity in snapshot.entities] == ["1001", "1002", "2001"]
+    assert _values(snapshot) == _EXPECTED_BIXO_VALUES
 
 
 async def test_raises_source_read_error_when_no_mcp_service_is_advertised(

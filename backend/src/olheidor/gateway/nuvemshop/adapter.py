@@ -17,6 +17,7 @@ from olheidor.usecase.observation import model
 from olheidor.usecase.watch import model as watch_model
 
 _PAGE_LIMIT = 50
+_GONE_STATUSES = frozenset({404, 410})
 _ATTRIBUTES = (
     source_attributes.PRICE,
     source_attributes.CATEGORY,
@@ -191,6 +192,8 @@ async def _collection_categories(
             continue
         seen_paths.add(path)
         response = await client.get(loc)
+        if response.status_code in _GONE_STATUSES:
+            continue
         response.raise_for_status()
         parser = _CollectionPageParser()
         parser.feed(response.text)
