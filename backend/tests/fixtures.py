@@ -218,12 +218,25 @@ def register_vtex_store(httpserver: Any, *, slug: str, payload: str) -> str:
     return base_url
 
 
-def register_nuvemshop_store(httpserver: Any) -> str:
-    """Serve the recorded Bixo Nuvemshop store; returns its base URL."""
+def register_nuvemshop_store(
+    httpserver: Any,
+    *,
+    gone_pages: tuple[str, ...] = (),
+    gone_status: int = 404,
+) -> str:
+    """Serve the recorded Bixo Nuvemshop store; returns its base URL.
+
+    ``gone_pages`` are sitemap paths that answer ``gone_status``, as a live store's stale sitemap does.
+    """
     base_url = _shop_base_url(httpserver, "")
     well_known = json.loads(_payload("nuvemshop", "well_known_ucp.json", base_url))
     page_one = json.loads(_payload("nuvemshop", "search_page_1.json", base_url))
     page_two = json.loads(_payload("nuvemshop", "search_page_2.json", base_url))
+    sitemap = _payload("nuvemshop", "sitemap.xml", base_url)
+    extra_locs = "".join(f"<url><loc>{base_url}{path}</loc></url>" for path in gone_pages)
+    sitemap = sitemap.replace("</urlset>", f"{extra_locs}</urlset>")
+    for path in gone_pages:
+        httpserver.expect_request(path, method="GET").respond_with_data("gone", status=gone_status)
 
     def mcp_handler(request: werkzeug.Request) -> werkzeug.Response:
         body = request.get_json(force=True)
@@ -238,7 +251,7 @@ def register_nuvemshop_store(httpserver: Any) -> str:
     httpserver.expect_request("/.well-known/ucp", method="GET").respond_with_json(well_known)
     httpserver.expect_request("/ucp/mcp", method="POST").respond_with_handler(mcp_handler)
     httpserver.expect_request("/sitemap.xml", method="GET").respond_with_data(
-        _payload("nuvemshop", "sitemap.xml", base_url),
+        sitemap,
         content_type="application/xml",
     )
     httpserver.expect_request("/cafes-especiais/", method="GET").respond_with_data(
