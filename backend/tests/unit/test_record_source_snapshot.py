@@ -66,6 +66,10 @@ class FakeAdapter:
             model.AttributeDefinition(code="category", label="Category", value_type=model.ValueType.ENUM),
         )
 
+    @property
+    def read_path(self) -> str:
+        return "/stub"
+
     async def read(self) -> model.SourceSnapshot:
         self.read_calls += 1
         return self._snapshot

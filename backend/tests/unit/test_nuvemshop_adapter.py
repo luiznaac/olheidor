@@ -42,6 +42,7 @@ async def test_declares_price_and_category_but_no_list_price(httpserver: pytest_
     assert attributes["price"].value_type is model.ValueType.MONEY
     assert attributes["price"].unit == "BRL"
     assert attributes["category"].value_type is model.ValueType.ENUM
+    assert adapter.read_path == "/.well-known/ucp → MCP search_catalog"
     assert adapter.descriptor == fixtures.BIXO_SOURCE
 
 

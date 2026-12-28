@@ -252,6 +252,10 @@ class ScriptedAdapter:
             ),
         )
 
+    @property
+    def read_path(self) -> str:
+        return "/stub"
+
     async def read(self) -> observation_model.SourceSnapshot:
         reading = self._readings[self.read_calls]
         self.read_calls += 1

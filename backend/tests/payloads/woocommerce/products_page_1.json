@@ -1,0 +1,42 @@
+[
+  {
+    "id": 9001,
+    "name": "Unique Bourbon",
+    "permalink": "__BASE_URL__/product/unique-bourbon",
+    "prices": {
+      "price": "3990",
+      "regular_price": "4590",
+      "sale_price": "3990",
+      "currency_code": "BRL",
+      "currency_minor_unit": 2
+    },
+    "on_sale": true,
+    "categories": [
+      {
+        "id": 1,
+        "name": "Cafés",
+        "slug": "cafes"
+      }
+    ]
+  },
+  {
+    "id": 9002,
+    "name": "Unique Natural",
+    "permalink": "__BASE_URL__/product/unique-natural",
+    "prices": {
+      "price": "6890",
+      "regular_price": "6890",
+      "sale_price": "6890",
+      "currency_code": "BRL",
+      "currency_minor_unit": 2
+    },
+    "on_sale": false,
+    "categories": [
+      {
+        "id": 1,
+        "name": "Cafés",
+        "slug": "cafes"
+      }
+    ]
+  }
+]

@@ -1,0 +1,26 @@
+{
+  "products": [
+    {
+      "id": 7001,
+      "title": "Prosa Café Especial",
+      "handle": "prosa-cafe-especial",
+      "product_type": "Cafés Especiais",
+      "variants": [
+        {
+          "id": 8001,
+          "title": "250g",
+          "sku": "PROSA250",
+          "price": "68.90",
+          "compare_at_price": "84.90"
+        },
+        {
+          "id": 8002,
+          "title": "1kg",
+          "sku": "PROSA1K",
+          "price": "189.90",
+          "compare_at_price": null
+        }
+      ]
+    }
+  ]
+}
