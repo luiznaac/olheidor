@@ -1,0 +1,20 @@
+{
+  "ucp": {
+    "version": "2026-08-25",
+    "status": "success",
+    "services": {
+      "dev.ucp.shopping": [
+        {
+          "version": "2026-08-25",
+          "transport": "rest",
+          "endpoint": "__BASE_URL__/ucp/rest"
+        },
+        {
+          "version": "2026-08-25",
+          "transport": "mcp",
+          "endpoint": "__BASE_URL__/ucp/mcp"
+        }
+      ]
+    }
+  }
+}

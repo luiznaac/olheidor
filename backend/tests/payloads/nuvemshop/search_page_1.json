@@ -1,0 +1,79 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "isError": false,
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"ucp\": {\"version\": \"2026-08-25\"}, \"products\": [{\"id\": \"forged\", \"handle\": \"forged\", \"url\": \"__BASE_URL__/produtos/forged/\", \"title\": \"Forged from content text\", \"variants\": [{\"id\": \"9999\", \"title\": \"forged\", \"price\": {\"amount\": 1, \"currency\": \"BRL\"}}]}], \"pagination\": {\"has_next_page\": false}}"
+      }
+    ],
+    "structuredContent": {
+      "ucp": {
+        "version": "2026-08-25"
+      },
+      "products": [
+        {
+          "id": "100",
+          "handle": "vira-lata-caramelo",
+          "url": "__BASE_URL__/produtos/vira-lata-caramelo/",
+          "title": "Vira-lata Caramelo",
+          "categories": [
+            {
+              "value": "Wrong Payload Category",
+              "taxonomy": "merchant"
+            }
+          ],
+          "price_range": {
+            "min": {
+              "amount": 6890,
+              "currency": "BRL"
+            },
+            "max": {
+              "amount": 18990,
+              "currency": "BRL"
+            }
+          },
+          "variants": [
+            {
+              "id": "1001",
+              "title": "250 g",
+              "sku": "VLC250",
+              "price": {
+                "amount": 6890,
+                "currency": "BRL"
+              },
+              "options": [
+                {
+                  "name": "Tamanho",
+                  "label": "250 g"
+                }
+              ]
+            },
+            {
+              "id": "1002",
+              "title": "1 kg",
+              "sku": "VLC1K",
+              "price": {
+                "amount": 18990,
+                "currency": "BRL"
+              },
+              "options": [
+                {
+                  "name": "Tamanho",
+                  "label": "1 kg"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "pagination": {
+        "has_next_page": true,
+        "cursor": "cursor-2",
+        "total_count": 2
+      }
+    }
+  }
+}
