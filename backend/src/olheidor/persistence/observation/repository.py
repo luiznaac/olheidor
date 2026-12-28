@@ -8,6 +8,7 @@ from typing import Any, cast
 
 import sqlalchemy as sa
 import sqlalchemy.engine
+import sqlalchemy.ext.asyncio as sa_asyncio
 from sqlalchemy.dialects import mysql
 
 from olheidor.persistence.configuration import timestamps, transaction
@@ -93,13 +94,31 @@ class SqlAlchemyObservationStore:
             attribute_ids: The attribute ids the source supplies.
         """
         session = transaction.current_session()
-        await session.execute(sa.delete(entity.CoverageEntity).where(entity.CoverageEntity.source_id == source_id))
-        session.add_all(
-            [
-                entity.CoverageEntity(source_id=source_id, attribute_id=attribute_id)
-                for attribute_id in dict.fromkeys(attribute_ids)
-            ]
+        desired = list(dict.fromkeys(attribute_ids))
+        existing = set(
+            (
+                await session.execute(
+                    sa.select(entity.CoverageEntity.attribute_id).where(entity.CoverageEntity.source_id == source_id)
+                )
+            )
+            .scalars()
+            .all()
         )
+        removed = existing - set(desired)
+        if removed:
+            await session.execute(
+                sa.delete(entity.CoverageEntity).where(
+                    entity.CoverageEntity.source_id == source_id,
+                    entity.CoverageEntity.attribute_id.in_(removed),
+                )
+            )
+        missing = [attribute_id for attribute_id in desired if attribute_id not in existing]
+        if missing:
+            await session.execute(
+                mysql.insert(entity.CoverageEntity)
+                .values([{"source_id": source_id, "attribute_id": attribute_id} for attribute_id in missing])
+                .on_duplicate_key_update(attribute_id=entity.CoverageEntity.attribute_id)
+            )
 
     async def record_observation(self, record: model.ObservationRecord) -> None:
         """Upsert the entity and store one observation with its values and current values.
@@ -112,33 +131,11 @@ class SqlAlchemyObservationStore:
         """
         session = transaction.current_session()
         at = timestamps.to_db(record.observed_at)
-        entity_row = (
-            await session.execute(
-                sa.select(entity.EntityEntity).where(
-                    entity.EntityEntity.source_id == record.source_id,
-                    entity.EntityEntity.source_entity_id == record.entity.source_entity_id,
-                )
-            )
-        ).scalar_one_or_none()
-        if entity_row is None:
-            entity_row = entity.EntityEntity(
-                source_id=record.source_id,
-                source_entity_id=record.entity.source_entity_id,
-                url=record.entity.url,
-                title=record.entity.title,
-                first_seen_at=at,
-                last_seen_at=at,
-            )
-            session.add(entity_row)
-            await session.flush()
-        else:
-            entity_row.url = record.entity.url
-            entity_row.title = record.entity.title
-            entity_row.last_seen_at = at
+        entity_id = await _ensure_entity(session, record, at)
 
         observation = entity.ObservationEntity(
             scan_id=record.scan_id,
-            entity_id=entity_row.id,
+            entity_id=entity_id,
             observed_at=at,
             is_suspect=False,
         )
@@ -153,27 +150,85 @@ class SqlAlchemyObservationStore:
             )
             _assign_typed(observation_value, attribute_value.value)
             session.add(observation_value)
+            await _upsert_entity_value(
+                session,
+                entity_id=entity_id,
+                observation_id=observation.id,
+                attribute_id=attribute_id,
+                value=attribute_value.value,
+                at=at,
+            )
 
-            entity_value = (
-                await session.execute(
-                    sa.select(entity.EntityValueEntity).where(
-                        entity.EntityValueEntity.entity_id == entity_row.id,
-                        entity.EntityValueEntity.attribute_id == attribute_id,
-                    )
-                )
-            ).scalar_one_or_none()
-            if entity_value is None:
-                entity_value = entity.EntityValueEntity(
-                    entity_id=entity_row.id,
-                    attribute_id=attribute_id,
-                    observation_id=observation.id,
-                    updated_at=at,
-                )
-                session.add(entity_value)
-            else:
-                entity_value.observation_id = observation.id
-                entity_value.updated_at = at
-            _assign_typed(entity_value, attribute_value.value)
+
+async def _ensure_entity(
+    session: sa_asyncio.AsyncSession,
+    record: model.ObservationRecord,
+    at: datetime.datetime,
+) -> int:
+    statement = (
+        mysql.insert(entity.EntityEntity)
+        .values(
+            source_id=record.source_id,
+            source_entity_id=record.entity.source_entity_id,
+            url=record.entity.url,
+            title=record.entity.title,
+            first_seen_at=at,
+            last_seen_at=at,
+        )
+        .on_duplicate_key_update(
+            id=_LAST_INSERT_ID,
+            url=record.entity.url,
+            title=record.entity.title,
+            last_seen_at=at,
+        )
+    )
+    cursor = cast(sqlalchemy.engine.CursorResult[Any], await session.execute(statement))
+    entity_id = cursor.lastrowid
+    if entity_id is None:
+        found = await session.execute(
+            sa.select(entity.EntityEntity.id)
+            .where(
+                entity.EntityEntity.source_id == record.source_id,
+                entity.EntityEntity.source_entity_id == record.entity.source_entity_id,
+            )
+            .with_for_update()
+        )
+        entity_id = found.scalar_one()
+    return int(entity_id)
+
+
+async def _upsert_entity_value(
+    session: sa_asyncio.AsyncSession,
+    *,
+    entity_id: int,
+    observation_id: int,
+    attribute_id: int,
+    value: model.TypedValue,
+    at: datetime.datetime,
+) -> None:
+    await session.execute(
+        mysql.insert(entity.EntityValueEntity)
+        .values(
+            entity_id=entity_id,
+            attribute_id=attribute_id,
+            observation_id=observation_id,
+            updated_at=at,
+            money_value=value.money,
+            area_value=value.area,
+            integer_value=value.integer,
+            text_value=value.text,
+            enum_value=value.enum,
+        )
+        .on_duplicate_key_update(
+            observation_id=observation_id,
+            updated_at=at,
+            money_value=value.money,
+            area_value=value.area,
+            integer_value=value.integer,
+            text_value=value.text,
+            enum_value=value.enum,
+        )
+    )
 
 
 def _assign_typed(

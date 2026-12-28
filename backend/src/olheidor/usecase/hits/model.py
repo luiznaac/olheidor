@@ -19,6 +19,7 @@ _HUNDRED = decimal.Decimal("100")
 _SUSPECT_THRESHOLD = decimal.Decimal("0.60")
 _PRICE = "price"
 _LIST_PRICE = "list_price"
+_UNIT = "unit"
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -111,6 +112,7 @@ def evaluate_scan(subject: ScanSubject) -> ScanEvaluation:
     hits: list[Hit] = []
     suspects: list[SuspectObservation] = []
     seen_entities: set[int] = set()
+    unit_pinned = any(criterion.attribute == _UNIT for criterion in subject.criteria)
     for history in subject.entities:
         if history.entity_id in seen_entities:
             continue
@@ -129,9 +131,11 @@ def evaluate_scan(subject: ScanSubject) -> ScanEvaluation:
                 )
             )
             continue
-        if not criteria_match(history.current.values, subject.criteria):
+        if not criteria_match(history.current.values, subject.criteria, unit_pinned=unit_pinned):
             continue
-        fired = tuple(trigger for trigger in subject.triggers if _trigger_fires(trigger, history))
+        fired = tuple(
+            trigger for trigger in subject.triggers if _trigger_fires(trigger, history, unit_pinned=unit_pinned)
+        )
         if not fired:
             continue
         strongest = _strongest_drop(fired, history)
@@ -181,6 +185,8 @@ def _deviation_percent(
 ) -> decimal.Decimal | None:
     if previous is None:
         return None
+    if not _same_unit(current, previous.values):
+        return None
     maximum: decimal.Decimal | None = None
     for attribute, current_typed in current.items():
         previous_typed = previous.values.get(attribute)
@@ -203,19 +209,30 @@ def _deviation_percent(
 def criteria_match(
     values: ValueMap,
     criteria: Sequence[watch_model.Criterion],
+    *,
+    unit_pinned: bool = False,
 ) -> bool:
     """Return True when every criterion matches the entity's values (criteria combine by AND)."""
-    return all(_criterion_matches(values, criterion) for criterion in criteria)
+    return all(_criterion_matches(values, criterion, unit_pinned=unit_pinned) for criterion in criteria)
 
 
 def _criterion_matches(
     values: ValueMap,
     criterion: watch_model.Criterion,
+    *,
+    unit_pinned: bool,
 ) -> bool:
     typed = values.get(criterion.attribute)
     if typed is None:
         return False
     actual = _typed_scalar(typed)
+    if (
+        criterion.attribute != _UNIT
+        and not isinstance(actual, str)
+        and _unit_marker(values) is not None
+        and not unit_pinned
+    ):
+        return False
     expected = criterion.value
     operator = criterion.operator
     if operator == "eq":
@@ -235,18 +252,20 @@ def _criterion_matches(
     return False
 
 
-def _trigger_fires(trigger: watch_model.Trigger, history: EntityHistory) -> bool:
+def _trigger_fires(trigger: watch_model.Trigger, history: EntityHistory, *, unit_pinned: bool) -> bool:
     if trigger.type == "new":
         return history.previous is None
     if trigger.type == "drop":
         return _drop_fires(trigger, history)
     if trigger.type == "below":
-        return _below_fires(trigger, history)
+        return _below_fires(trigger, history, unit_pinned=unit_pinned)
     return False
 
 
-def _below_fires(trigger: watch_model.Trigger, history: EntityHistory) -> bool:
+def _below_fires(trigger: watch_model.Trigger, history: EntityHistory, *, unit_pinned: bool) -> bool:
     if trigger.attribute is None or trigger.value is None:
+        return False
+    if _unit_marker(history.current.values) is not None and not unit_pinned:
         return False
     current = _value_number(history.current.values, trigger.attribute)
     threshold = _as_number(trigger.value)
@@ -273,6 +292,8 @@ def _drop_values(attribute: str, history: EntityHistory) -> Drop | None:
     if current_value is None:
         return None
     baseline = history.baseline
+    if baseline is not None and not _same_unit(history.current.values, baseline.values):
+        return None
     previous_value = None if baseline is None else _value_number(baseline.values, attribute)
     fall = _ZERO if previous_value is None else previous_value - current_value
     gap_previous = _ZERO
@@ -337,6 +358,21 @@ def _strongest_drop(
         if best is None or drop.amount > best.amount:
             best = drop
     return best
+
+
+def _same_unit(left: ValueMap, right: ValueMap) -> bool:
+    left_unit = _unit_marker(left)
+    right_unit = _unit_marker(right)
+    if left_unit is None and right_unit is None:
+        return True
+    return left_unit is not None and left_unit == right_unit
+
+
+def _unit_marker(values: ValueMap) -> str | None:
+    typed = values.get(_UNIT)
+    if typed is None:
+        return None
+    return typed.enum
 
 
 def _value_number(

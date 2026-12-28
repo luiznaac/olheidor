@@ -27,6 +27,8 @@ from olheidor.usecase.observation import model as observation_model
 from olheidor.usecase.watch import model as watch_model
 
 BIXO_SOURCE = observation_model.SourceDescriptor(slug="bixo", name="Bixo Café", platform="nuvemshop")
+MUFFATO_SOURCE = observation_model.SourceDescriptor(slug="muffato", name="Muffato", platform="vtex")
+FESTVAL_SOURCE = observation_model.SourceDescriptor(slug="festval", name="Festval", platform="vtex")
 UNA_SOURCE = observation_model.SourceDescriptor(slug="una", name="UNA", platform="pipeimob")
 CHAVES_SOURCE = observation_model.SourceDescriptor(
     slug="chavesnamao",
@@ -38,6 +40,10 @@ HITS_AT = datetime(2026, 12, 28, 6, 0, tzinfo=UTC)
 
 def money_value(amount: str) -> observation_model.TypedValue:
     return observation_model.TypedValue(money=decimal.Decimal(amount))
+
+
+def naive_time(instant: datetime) -> datetime:
+    return instant.astimezone(UTC).replace(tzinfo=None)
 
 
 def apartment_criteria(
@@ -185,6 +191,31 @@ def _shop_base_url(httpserver: Any, prefix: str) -> str:
 
 def _shop_route(prefix: str, path: str) -> str:
     return f"{prefix}{path}"
+
+
+def register_vtex_store(httpserver: Any, *, slug: str, payload: str) -> str:
+    """Serve a recorded VTEX catalog under `/<slug>`; returns the store's base URL."""
+    prefix = f"/{slug}"
+    base_url = _shop_base_url(httpserver, prefix)
+    products = json.loads(_payload("vtex", payload, base_url))
+    page_size = 50
+
+    def search_handler(request: werkzeug.Request) -> werkzeug.Response:
+        start = int(request.args.get("_from", "0"))
+        page = products[start : start + page_size]
+        resources = f"{start}-{start + len(page) - 1}/{len(products)}" if page else f"0--1/{len(products)}"
+        return werkzeug.Response(
+            json.dumps(page),
+            status=206,
+            content_type="application/json",
+            headers={"resources": resources},
+        )
+
+    httpserver.expect_request(
+        _shop_route(prefix, "/api/catalog_system/pub/products/search"),
+        method="GET",
+    ).respond_with_handler(search_handler)
+    return base_url
 
 
 def register_nuvemshop_store(httpserver: Any) -> str:

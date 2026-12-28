@@ -196,6 +196,104 @@ def test_drop_percent_compares_the_unrounded_percentage_against_the_threshold() 
     assert len(hits_model.evaluate_scan(_subject([history], triggers=(reais,))).hits) == 1
 
 
+def test_a_drop_is_not_compared_across_units() -> None:
+    previous = fixtures.observation_snapshot(1, {"price": fixtures.money_value("100.00"), "unit": _enum("kg")})
+    current = fixtures.observation_snapshot(2, {"price": fixtures.money_value("50.00"), "unit": _enum("un")})
+    trigger = watch_model.Trigger(type="drop", attribute="price", percent=decimal.Decimal("20"))
+
+    evaluation = hits_model.evaluate_scan(
+        _subject(
+            [_history(1, current, previous=previous, baseline=previous)],
+            triggers=(trigger,),
+            covered_attributes=frozenset({"price", "unit"}),
+        )
+    )
+
+    assert evaluation.hits == ()
+    assert evaluation.suspects == ()
+
+
+def test_a_large_swing_across_units_is_not_suspect() -> None:
+    previous = fixtures.observation_snapshot(1, {"price": fixtures.money_value("100.00"), "unit": _enum("kg")})
+    current = fixtures.observation_snapshot(2, {"price": fixtures.money_value("200.00"), "unit": _enum("un")})
+    trigger = watch_model.Trigger(type="drop", attribute="price", percent=decimal.Decimal("20"))
+
+    evaluation = hits_model.evaluate_scan(
+        _subject(
+            [_history(1, current, previous=previous, baseline=previous)],
+            triggers=(trigger,),
+            covered_attributes=frozenset({"price", "unit"}),
+        )
+    )
+
+    assert evaluation.hits == ()
+    assert evaluation.suspects == ()
+
+
+def test_a_unit_added_between_observations_is_not_compared_with_the_unitless_one() -> None:
+    previous = fixtures.observation_snapshot(1, {"price": fixtures.money_value("100.00")})
+    current = fixtures.observation_snapshot(2, {"price": fixtures.money_value("50.00"), "unit": _enum("kg")})
+    trigger = watch_model.Trigger(type="drop", attribute="price", percent=decimal.Decimal("20"))
+
+    evaluation = hits_model.evaluate_scan(
+        _subject(
+            [_history(1, current, previous=previous, baseline=previous)],
+            triggers=(trigger,),
+            covered_attributes=frozenset({"price", "unit"}),
+        )
+    )
+
+    assert evaluation.hits == ()
+    assert evaluation.suspects == ()
+
+
+def test_the_same_unit_still_fires_a_drop() -> None:
+    previous = fixtures.observation_snapshot(1, {"price": fixtures.money_value("100.00"), "unit": _enum("kg")})
+    current = fixtures.observation_snapshot(2, {"price": fixtures.money_value("50.00"), "unit": _enum("kg")})
+    trigger = watch_model.Trigger(type="drop", attribute="price", percent=decimal.Decimal("20"))
+
+    evaluation = hits_model.evaluate_scan(
+        _subject(
+            [_history(1, current, previous=previous, baseline=previous)],
+            triggers=(trigger,),
+            covered_attributes=frozenset({"price", "unit"}),
+        )
+    )
+
+    assert len(evaluation.hits) == 1
+    assert evaluation.hits[0].drop_amount == decimal.Decimal("50.00")
+    assert evaluation.hits[0].drop_percent == decimal.Decimal("50.00")
+
+
+def test_a_unit_bearing_numeric_criterion_and_below_only_apply_when_the_watch_pins_a_unit() -> None:
+    entity = _history(1, fixtures.observation_snapshot(1, {"price": fixtures.money_value("5.00"), "unit": _enum("kg")}))
+    price_criterion = watch_model.Criterion(attribute="price", operator="lte", value=decimal.Decimal("10"))
+    unit_criterion = watch_model.Criterion(attribute="unit", operator="eq", value="kg")
+    below = watch_model.Trigger(type="below", attribute="price", value=decimal.Decimal("10"))
+    new = watch_model.Trigger(type="new")
+
+    unpinned = hits_model.evaluate_scan(
+        _subject(
+            [entity],
+            criteria=(price_criterion,),
+            triggers=(below, new),
+            covered_attributes=frozenset({"price", "unit"}),
+        )
+    )
+    pinned = hits_model.evaluate_scan(
+        _subject(
+            [entity],
+            criteria=(price_criterion, unit_criterion),
+            triggers=(below, new),
+            covered_attributes=frozenset({"price", "unit"}),
+        )
+    )
+
+    assert unpinned.hits == ()
+    assert len(pinned.hits) == 1
+    assert pinned.hits[0].triggers == (below, new)
+
+
 def test_a_price_increase_is_stored_but_fires_nothing() -> None:
     previous = fixtures.observation_snapshot(1, {"price": fixtures.money_value("100.00")})
     current = fixtures.observation_snapshot(2, {"price": fixtures.money_value("110.00")})

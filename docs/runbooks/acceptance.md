@@ -16,7 +16,9 @@ order. The runner owns its browser, so no browser section lives here.
 - **Env fixtures**: every backend setting has a dev default; MySQL runs as `root` with an empty
   password. Chameidor is not booted: `GATEWAYS__CHAMEIDOR__TOKEN` stays unset so boot skips
   sweep-task registration, and `CHAMEIDOR_TOKEN` defaults to the dev fixture that protects
-  `POST /sweep`. A scan of a source needs its base URL in `SOURCES__BASE_URLS`. Hermes is not
+  `POST /sweep`. A scan of a source needs its base URL in `SOURCES__BASE_URLS`; the `vtex-stub`
+  service serves the recorded Muffato and Festval catalog payloads so the backend points its VTEX
+  base URLs at it without network access. Hermes is not
   booted: `GATEWAYS__HERMES__URL` and `WATCHER_WEBHOOK_SECRET` keep their dev defaults; a briefing
   POST to the absent route records one `briefing_error` row and is not retried.
 - **SPA / API wiring**: the Vite dev server proxies `/api/*` to the backend on `<api-port>`
@@ -36,6 +38,17 @@ order. The runner owns its browser, so no browser section lives here.
 | env   | `MYSQL__PORT=<mysql-port>` |
 | cwd   | `.` |
 
+## vtex-stub
+
+| | |
+|---|---|
+| start | `python3 docs/acceptance/fixtures/vtex_stub.py <vtex-stub-port>` |
+| ready | `curl -fsS http://127.0.0.1:<vtex-stub-port>/health` |
+| port  | `<vtex-stub-port>` |
+| stop  | `pkill -f "[v]tex_stub.py" \|\| true` |
+| build | — |
+| cwd   | `.` |
+
 ## backend
 
 | | |
@@ -45,7 +58,7 @@ order. The runner owns its browser, so no browser section lives here.
 | port  | `<api-port>` |
 | stop  | `pkill -f "[u]vicorn olheidor.application.boot" \|\| true` |
 | build | `uv sync` |
-| env   | `HTTP_PORT=<api-port>`<br>`MYSQL__HOST=127.0.0.1`<br>`MYSQL__PORT=<mysql-port>`<br>`MYSQL__USER=root`<br>`MYSQL__PASSWORD=`<br>`MYSQL__DATABASE=olheidor` |
+| env   | `HTTP_PORT=<api-port>`<br>`MYSQL__HOST=127.0.0.1`<br>`MYSQL__PORT=<mysql-port>`<br>`MYSQL__USER=root`<br>`MYSQL__PASSWORD=`<br>`MYSQL__DATABASE=olheidor`<br>`SOURCES__BASE_URLS={"muffato":"http://127.0.0.1:<vtex-stub-port>/muffato","festval":"http://127.0.0.1:<vtex-stub-port>/festval"}` |
 | cwd   | `backend` |
 
 ## frontend

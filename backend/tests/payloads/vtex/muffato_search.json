@@ -1,0 +1,70 @@
+[
+  {
+    "productId": "6403",
+    "productName": "Pão Francês Kg",
+    "brand": "Padaria",
+    "linkText": "pao-frances-kg-6403",
+    "productTitle": "Pão Francês Kg",
+    "categories": ["/Padaria/Pães/", "/Padaria/"],
+    "categoriesIds": ["/186/190/", "/186/"],
+    "link": "__BASE_URL__/pao-frances-kg-6403/p",
+    "items": [
+      {
+        "itemId": "6403",
+        "name": "Pão Francês Kg",
+        "nameComplete": "Pão Francês Kg",
+        "measurementUnit": "kg",
+        "unitMultiplier": 0.07,
+        "sellers": [
+          {
+            "sellerId": "1",
+            "sellerName": "Super Muffato Delivery",
+            "sellerDefault": true,
+            "commertialOffer": {
+              "Price": 8.0,
+              "ListPrice": 8.0,
+              "PriceWithoutDiscount": 8.0,
+              "FullSellingPrice": 0.56,
+              "AvailableQuantity": 100,
+              "IsAvailable": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "productId": "835",
+    "productName": "Banana Caturra/Nanica Kg",
+    "brand": "Hortifruti",
+    "linkText": "banana-caturra-nanica-kg-835",
+    "productTitle": "Banana Caturra/Nanica Kg",
+    "categories": ["/Hortifruti/Frutas/Bananas/", "/Hortifruti/Frutas/", "/Hortifruti/"],
+    "categoriesIds": ["/10/20/30/", "/10/20/", "/10/"],
+    "link": "__BASE_URL__/banana-caturra-nanica-kg-835/p",
+    "items": [
+      {
+        "itemId": "835",
+        "name": "Banana Caturra/Nanica Kg",
+        "nameComplete": "Banana Caturra/Nanica Kg",
+        "measurementUnit": "kg",
+        "unitMultiplier": 0.15,
+        "sellers": [
+          {
+            "sellerId": "1",
+            "sellerName": "Super Muffato Delivery",
+            "sellerDefault": true,
+            "commertialOffer": {
+              "Price": 6.46,
+              "ListPrice": 7.2,
+              "PriceWithoutDiscount": 7.2,
+              "FullSellingPrice": 0.97,
+              "AvailableQuantity": 99999,
+              "IsAvailable": true
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

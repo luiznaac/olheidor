@@ -29,6 +29,9 @@ _Avoid_: browser, scraper.
 **Coverage** — what a source can supply: a row per source and attribute, and a scan's reach over its constraint range (`COMPLETE` or `PARTIAL`); a source that cannot supply a criterion's attribute is named in the health footer with the count it could not match.
 _Avoid_: completeness, support matrix.
 
+**Unit** — the measurement unit an entity's price is expressed in (`kg`, `un`), carried as the `unit` attribute when a source sells items in different units; two observations are compared only when their units match, and a numeric criterion or `below` trigger on a unit-bearing attribute applies only when the watch pins a unit.
+_Avoid_: pack size, measure.
+
 **Observation** — one read of one entity at one time, carrying that source's attribute values.
 _Avoid_: sample, reading.
 

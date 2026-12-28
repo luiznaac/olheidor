@@ -13,4 +13,5 @@ INSERT IGNORE INTO attribute (code, label, value_type, unit) VALUES
     ('area', 'Private area', 'area', 'm2'),
     ('rooms', 'Rooms', 'integer', NULL),
     ('neighbourhood', 'Neighbourhood', 'enum', NULL),
-    ('category', 'Category', 'enum', NULL);
+    ('category', 'Category', 'enum', NULL),
+    ('unit', 'Unit', 'enum', NULL);

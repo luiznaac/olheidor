@@ -15,6 +15,7 @@ from olheidor.gateway.pipeimob import adapter as pipeimob_adapter
 from olheidor.gateway.shopify import adapter as shopify_adapter
 from olheidor.gateway.tray import adapter as tray_adapter
 from olheidor.gateway.veroo import adapter as veroo_adapter
+from olheidor.gateway.vtex import adapter as vtex_adapter
 from olheidor.gateway.wix import adapter as wix_adapter
 from olheidor.gateway.woocommerce import adapter as woocommerce_adapter
 from olheidor.usecase.observation import adapter as observation_adapter
@@ -80,6 +81,7 @@ def build_source_adapters(client: httpx.AsyncClient, base_urls: Mapping[str, str
         "manifesto": manifesto_adapter.ManifestoAdapter,
         "veroo": veroo_adapter.VerooAdapter,
         "coffeejoy": coffeejoy_adapter.CoffeeJoyAdapter,
+        "vtex": vtex_adapter.VtexAdapter,
     }
     factories: dict[str, AdapterFactory] = {
         platform: _factory(client, base_urls, adapter_class) for platform, adapter_class in adapter_classes.items()

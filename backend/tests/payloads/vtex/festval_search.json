@@ -1,0 +1,109 @@
+[
+  {
+    "productId": "7752",
+    "productName": "Pão Francês Festval 80g/Un",
+    "brand": "Festval",
+    "linkText": "pao-frances-kg-",
+    "productTitle": "Pão Francês Festval 80g/Un",
+    "categories": [
+      "/Padaria e Confeitaria/Pães da Padaria/Pão Francês e Baguetes/",
+      "/Padaria e Confeitaria/Pães da Padaria/",
+      "/Padaria e Confeitaria/"
+    ],
+    "link": "__BASE_URL__/pao-frances-kg-/p",
+    "items": [
+      {
+        "itemId": "7672",
+        "name": "Pão Francês Festval 80g/Un",
+        "nameComplete": "Pão Francês Festval 80g/Un",
+        "measurementUnit": "kg",
+        "unitMultiplier": 0.08,
+        "sellers": [
+          {
+            "sellerId": "1",
+            "sellerName": "Festval",
+            "sellerDefault": true,
+            "commertialOffer": {
+              "Price": 14.99,
+              "ListPrice": 14.99,
+              "PriceWithoutDiscount": 14.99,
+              "FullSellingPrice": 1.19,
+              "AvailableQuantity": 0,
+              "IsAvailable": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "productId": "1424",
+    "productName": "Refrigerante sem Açúcar Coca-Cola 200ml",
+    "brand": "Coca-Cola",
+    "linkText": "refrigerante-sem-acucar-coca-cola-200ml",
+    "productTitle": "Refrigerante sem Açúcar Coca-Cola 200ml",
+    "categories": ["/Bebidas/Refrigerantes/", "/Bebidas/"],
+    "link": "__BASE_URL__/refrigerante-sem-acucar-coca-cola-200ml/p",
+    "items": [
+      {
+        "itemId": "1429",
+        "name": "Refrigerante sem Açúcar Coca-Cola 200ml",
+        "nameComplete": "Refrigerante sem Açúcar Coca-Cola 200ml",
+        "measurementUnit": "un",
+        "unitMultiplier": 1.0,
+        "sellers": [
+          {
+            "sellerId": "1",
+            "sellerName": "Festval",
+            "sellerDefault": true,
+            "commertialOffer": {
+              "Price": 1.89,
+              "ListPrice": 2.19,
+              "PriceWithoutDiscount": 1.89,
+              "FullSellingPrice": 1.89,
+              "AvailableQuantity": 0,
+              "IsAvailable": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "productId": "9432",
+    "productName": "Fórmula Infantil Nanlac Supreme Pro 800g",
+    "brand": "Nanlac",
+    "linkText": "formula-infantil-nanlac-supreme-pro-800g",
+    "productTitle": "Fórmula Infantil Nanlac Supreme Pro 800g",
+    "categories": [
+      "/Despensa/Alimentação Infantil/Fórmulas Infantis/",
+      "/Despensa/Alimentação Infantil/",
+      "/Despensa/"
+    ],
+    "link": "__BASE_URL__/formula-infantil-nanlac-supreme-pro-800g/p",
+    "items": [
+      {
+        "itemId": "25323",
+        "name": "Fórmula Infantil Nanlac Supreme Pro 800g",
+        "nameComplete": "Fórmula Infantil Nanlac Supreme Pro 800g",
+        "measurementUnit": "un",
+        "unitMultiplier": 1.0,
+        "sellers": [
+          {
+            "sellerId": "1",
+            "sellerName": "Festval",
+            "sellerDefault": true,
+            "commertialOffer": {
+              "Price": 99.9,
+              "ListPrice": 99.9,
+              "PriceWithoutDiscount": 99.9,
+              "FullSellingPrice": 99.9,
+              "AvailableQuantity": 0,
+              "IsAvailable": false
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

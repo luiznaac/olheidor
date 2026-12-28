@@ -67,4 +67,4 @@ async def test_seed_acceptance_applies_the_catalog_fixture_idempotently(
         attributes = (await conn.execute(sa.text("SELECT code FROM attribute ORDER BY code"))).scalars().all()
 
     assert list(sources) == ["chavesnamao", "festval", "muffato", "sydra", "una"]
-    assert list(attributes) == ["area", "category", "list_price", "neighbourhood", "price", "rooms"]
+    assert list(attributes) == ["area", "category", "list_price", "neighbourhood", "price", "rooms", "unit"]
