@@ -14,7 +14,7 @@ Module → key files → seam index, plus the app entry points; seeded from the 
 ### `src/pages/` — route-level screens
 **Purpose**: one component per route, composing the shared chrome and a query hook.
 **Files**: `src/pages/Dashboard.tsx`; `src/pages/Watches.tsx`; `src/pages/WatchEditor.tsx`; `src/pages/Subscriptions.tsx`; `src/pages/Scans.tsx`
-**Seam(s)**: `Dashboard.tsx` is the worked example of the whole slice (`useHealth` → loading/error/data states → `Panel`); `Watches.tsx` lists watches and pauses/resumes them, `WatchEditor.tsx` owns the create/edit form plus revision history (`NewWatchPage`/`EditWatchPage`), `Subscriptions.tsx` shows state/`next_scan_at` and retire/resume, `Scans.tsx` reads scans; a new screen is a page component added to the route table in `src/App.tsx`.
+**Seam(s)**: `Dashboard.tsx` is the operations console — health, latest sweep totals, watch cards with per-source status and a recent-scans table, wired through `useHealth`/`useWatches`/`useSubscriptions`/`useScans` with loading/error `Panel` states; `Watches.tsx` lists watches and pauses/resumes them, `WatchEditor.tsx` is the workbench (`NewWatchPage`/`EditWatchPage`: builder, live definition, draft payload and an expandable revision rail), `Subscriptions.tsx` shows state/`next_scan_at` and retire/resume, `Scans.tsx` is the sweep board grouped by day; a new screen is a page component added to the route table in `src/App.tsx`.
 
 ### `src/components/` — shared chrome
 **Purpose**: presentational components that take props/children and fetch nothing.
@@ -23,8 +23,8 @@ Module → key files → seam index, plus the app entry points; seeded from the 
 
 ### `src/lib/` — pure helpers
 **Purpose**: framework-free logic — formatting, dates, calculations — the only Vitest-covered surface.
-**Files**: `src/lib/format.ts`; `src/lib/dates.ts`; `src/lib/watchForm.ts`; `src/lib/nativeDateInput.ts`; their `*.test.ts` siblings; `src/lib/nativeDateInputGuard.test.ts`
-**Seam(s)**: no React imports; a helper is a plain exported function and its sibling `*.test.ts` pins it. `dates.ts` parses day-first/ISO input into the canonical ISO day and reports whether a value is ISO; `format.ts` renders an ISO day back to `dd/MM/yyyy` and timestamps to local day-first `dd/MM/yyyy HH:mm`; `watchForm.ts` hydrates a watch into editable rows, validates them against the attribute catalog and builds the wire payload; `nativeDateInput.ts` is the pure scanner the guard test runs over `components/` and `pages/`. `vitest.config.ts` restricts `include` to `src/lib/**/*.test.ts`, so a page or component needs the `include` glob (and a jsdom/render-test setup) widened before its test would run.
+**Files**: `src/lib/format.ts`; `src/lib/dates.ts`; `src/lib/watchForm.ts`; `src/lib/ops.ts`; `src/lib/nativeDateInput.ts`; their `*.test.ts` siblings; `src/lib/nativeDateInputGuard.test.ts`
+**Seam(s)**: no React imports; a helper is a plain exported function and its sibling `*.test.ts` pins it. `dates.ts` parses day-first/ISO input into the canonical ISO day and reports whether a value is ISO; `format.ts` renders an ISO day back to `dd/MM/yyyy`, timestamps to local day-first `dd/MM/yyyy HH:mm` and scan durations to seconds; `watchForm.ts` hydrates a watch into editable rows, validates them against the attribute catalog and builds the wire payload; `ops.ts` derives the console summaries (latest scan per source, latest sweep scans, watch summary, next sweep clock, scans grouped by day); `nativeDateInput.ts` is the pure scanner the guard test runs over `components/` and `pages/`. `vitest.config.ts` restricts `include` to `src/lib/**/*.test.ts`, so a page or component needs the `include` glob (and a jsdom/render-test setup) widened before its test would run.
 
 ### Repo root — build, theme, proxy, CI
 **Purpose**: the Vite/Biome/TypeScript toolchain, the theme tokens and the dev-server wiring.

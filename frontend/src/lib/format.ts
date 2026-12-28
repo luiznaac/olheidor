@@ -6,6 +6,11 @@ export function formatHealthStatus(isHealthy: boolean): string {
   return isHealthy ? "healthy" : "unhealthy";
 }
 
+export function formatDuration(durationMs: number | null): string {
+  if (durationMs === null) return "—";
+  return `${(durationMs / 1000).toFixed(1)} s`;
+}
+
 // Split the ISO day ourselves: `new Date("2026-11-30")` parses as UTC midnight and can render the
 // previous day in a negative-offset browser. A non-ISO value echoes back untouched.
 export function formatIsoDate(iso: string): string {

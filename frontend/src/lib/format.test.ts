@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatHealthStatus, formatIsoDate, formatTimestamp } from "./format.ts";
+import { formatDuration, formatHealthStatus, formatIsoDate, formatTimestamp } from "./format.ts";
 
 describe("formatHealthStatus", () => {
   it("formats a healthy result", () => {
@@ -8,6 +8,16 @@ describe("formatHealthStatus", () => {
 
   it("formats an unhealthy result", () => {
     expect(formatHealthStatus(false)).toBe("unhealthy");
+  });
+});
+
+describe("formatDuration", () => {
+  it("renders milliseconds as seconds with one decimal", () => {
+    expect(formatDuration(41200)).toBe("41.2 s");
+  });
+
+  it("renders a missing duration as a dash", () => {
+    expect(formatDuration(null)).toBe("—");
   });
 });
 
