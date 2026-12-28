@@ -11,6 +11,11 @@ from olheidor.usecase.observation import adapter as observation_adapter
 from olheidor.usecase.observation import model
 from olheidor.usecase.watch import model as watch_model
 
+_BROWSER_USER_AGENT = (
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+)
+_REQUEST_HEADERS = {"User-Agent": _BROWSER_USER_AGENT}
+
 
 class PipeImobAdapter:
     def __init__(
@@ -34,10 +39,12 @@ class PipeImobAdapter:
 
     @property
     def read_path(self) -> str:
-        return "/imoveis/curitiba/<bairro> → ?pagina=N"
+        return "/venda/todos/curitiba/<bairro> → ?pagina=N"
 
     async def read(self, criteria: watch_model.Criteria = ()) -> model.SourceSnapshot:
         """Read the filtered, paged UNA result grid and drop development floor-price cards.
+
+        Sends a browser user agent because the portal's WAF rejects the shared client's default one.
 
         Args:
             criteria: The watch criteria mapped onto the portal's query filters and neighbourhood facet.
@@ -56,6 +63,7 @@ class PipeImobAdapter:
                 url=url,
                 params=_filter_params(criteria),
                 page_param="pagina",
+                headers=_REQUEST_HEADERS,
             )
         except httpx.HTTPError as error:
             msg = f"pipeimob read failed for {self._source.slug}: {error}"

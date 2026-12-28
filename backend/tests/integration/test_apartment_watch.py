@@ -84,7 +84,7 @@ async def test_both_portals_store_listings_and_una_closes_complete_on_the_filter
         assert summary.failed == 0
         assert watch.revision.triggers == (watch_model.Trigger(type="new"),)
 
-        assert una_requests[0]["path"] == "/imoveis/curitiba/agua-verde"
+        assert una_requests[0]["path"] == "/venda/todos/curitiba/agua-verde"
         assert una_requests[0]["query"] == {
             "precoMin": "400000",
             "precoMax": "700000",
@@ -92,7 +92,7 @@ async def test_both_portals_store_listings_and_una_closes_complete_on_the_filter
             "areaMax": "90",
             "pagina": "1",
         }
-        assert chaves_requests[0]["path"] == "/apartamentos-a-venda/pr-curitiba/agua-verde"
+        assert chaves_requests[0]["path"] == "/apartamentos-a-venda/pr-curitiba/agua-verde/"
         assert chaves_requests[0]["query"] == {"pg": "1"}
 
         rows = await fixtures.query_rows(

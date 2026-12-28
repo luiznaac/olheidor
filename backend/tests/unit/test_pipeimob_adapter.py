@@ -35,6 +35,19 @@ async def test_declares_the_apartment_attributes_it_supplies(
     assert attributes["neighbourhood"].value_type is model.ValueType.ENUM
     assert attributes["rooms"].value_type is model.ValueType.INTEGER
     assert adapter.descriptor == fixtures.UNA_SOURCE
+    assert adapter.read_path == "/venda/todos/curitiba/<bairro> → ?pagina=N"
+
+
+async def test_sends_a_browser_user_agent_so_the_portal_waf_accepts_the_read(
+    httpserver: pytest_httpserver.HTTPServer,
+) -> None:
+    requests: list[dict[str, object]] = []
+    base_url = fixtures.register_pipeimob_portal(httpserver, requests=requests)
+    async with http_client.build_http_client() as client:
+        adapter = pipeimob_adapter.PipeImobAdapter(client, source=fixtures.UNA_SOURCE, base_url=base_url)
+        await adapter.read(_criteria())
+
+    assert str(requests[0]["user_agent"]).startswith("Mozilla/5.0")
 
 
 async def test_sweeps_filtered_and_paged_listing_pages_dropping_a_from_price_card(
@@ -74,7 +87,7 @@ async def test_sweeps_filtered_and_paged_listing_pages_dropping_a_from_price_car
             "rooms": 1,
         },
     }
-    assert [request["path"] for request in requests] == ["/imoveis/curitiba/agua-verde"] * 3
+    assert [request["path"] for request in requests] == ["/venda/todos/curitiba/agua-verde"] * 3
     assert requests[0]["query"] == {
         "precoMin": "400000",
         "precoMax": "700000",
@@ -140,7 +153,7 @@ async def test_without_a_neighbourhood_criterion_the_heading_names_the_neighbour
         adapter = pipeimob_adapter.PipeImobAdapter(client, source=fixtures.UNA_SOURCE, base_url=base_url)
         snapshot = await adapter.read()
 
-    assert requests[0]["path"] == "/imoveis/curitiba"
+    assert requests[0]["path"] == "/venda/todos/curitiba"
     assert {values["neighbourhood"] for values in fixtures.listing_values(snapshot).values()} == {"Água Verde"}
 
 

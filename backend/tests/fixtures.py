@@ -456,7 +456,13 @@ def _paged_portal(
     def handler(request: werkzeug.Request) -> werkzeug.Response:
         page = int(request.args.get(page_param, "1"))
         if requests is not None:
-            requests.append({"path": request.path, "query": dict(request.args)})
+            requests.append(
+                {
+                    "path": request.path,
+                    "query": dict(request.args),
+                    "user_agent": request.headers.get("User-Agent", ""),
+                }
+            )
         html = pages.get(page) if pages is not None else _read_page(payload_dir, page)
         if html is None:
             return werkzeug.Response("not found", status=404, content_type="text/plain")
@@ -482,10 +488,10 @@ def register_pipeimob_portal(
     """Serve the recorded UNA/PipeImob result pages; returns the search base URL."""
     return _paged_portal(
         httpserver,
-        path="/imoveis/curitiba",
+        path="/venda/todos/curitiba",
         payload_dir=_PIPEIMOB_PAYLOADS,
         page_param="pagina",
-        pattern=r"^/imoveis/curitiba(?:/.*)?$",
+        pattern=r"^/venda/todos/curitiba(?:/.*)?$",
         pages=pages,
         requests=requests,
     )
