@@ -107,11 +107,18 @@ uv run poe test             # everything
 | `mysql.password` | `MYSQL__PASSWORD` | empty |
 | `mysql.database` | `MYSQL__DATABASE` | `olheidor` |
 | `gateways.app.host` | `GATEWAYS__APP__HOST` | unset — derived from `HTTP_PORT` |
+| `gateways.chameidor.host` | `GATEWAYS__CHAMEIDOR__HOST` | `http://localhost:8100` |
+| `gateways.chameidor.token` | `GATEWAYS__CHAMEIDOR__TOKEN` | empty — olheidor's Bearer token in chameidor's registry; unset skips boot task registration |
+| `gateways.chameidor.callback_host` | `GATEWAYS__CHAMEIDOR__CALLBACK_HOST` | unset — derived `localhost:<HTTP_PORT>` (no scheme) |
+| `chameidor_token` | `CHAMEIDOR_TOKEN` | dev/test fixture `dev-chameidor-fixture-token`; **required in prod** — chameidor's identity token verified on `POST /sweep` |
+| `sources.base_urls` | `SOURCES__BASE_URLS` (JSON map) | `{}` — source slug → base URL the sweep adapter reads |
 | `telemetry.service_name` | `OTEL_SERVICE_NAME` | `olheidor` (the lane token) |
 | `telemetry.endpoint` | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://localhost:4318` in dev; **required in prod** |
 | `telemetry.console` | `TELEMETRY_CONSOLE` | `false` (dev-only console exporters) |
 
 `Settings.app_host` is what the composition root hands `AppHealthGateway`: an explicit `GATEWAYS__APP__HOST` wins (container/deploy), otherwise the self-health URL follows `HTTP_PORT`. `Settings.telemetry` is the typed reader of the standard `OTEL_*` names — do not read `os.environ` for telemetry anywhere else.
+
+The sweep is scheduled by chameidor: on boot with `GATEWAYS__CHAMEIDOR__TOKEN` set, the composition root idempotently registers one periodic task (`0 6 * * *`, `POST /sweep` on `chameidor_callback_host`) when no task with the same host, endpoint and cron exists; a chameidor outage logs a WARN and never blocks the boot. `POST /sweep` requires chameidor's own Bearer token from `CHAMEIDOR_TOKEN` (`Settings.sweep_callback_token` falls back to the dev fixture only outside prod and fails the boot there without it). Nuvemshop sources resolve their base URL from `SOURCES__BASE_URLS`; a source missing from the map fails its scan row without stopping the other subscriptions.
 
 ### Ports (canonical family table)
 

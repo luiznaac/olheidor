@@ -147,3 +147,17 @@ def test_adapter_and_store_declare_structural_ports() -> None:
     store: observation_store.IObservationStore = FakeStore()
     assert adapter.descriptor.slug == "bixo"
     assert store is not None
+
+
+async def test_records_each_unique_entity_once_and_reports_the_read_counts() -> None:
+    store = FakeStore()
+    transaction = FakeTransaction()
+    instant = datetime.datetime(2026, 12, 27, 9, 0, tzinfo=datetime.UTC)
+    duplicate = _entity()
+    adapter = FakeAdapter(model.SourceSnapshot(entities=(duplicate, duplicate), declared_total=1))
+    service = observation_recorder.RecordSourceSnapshot(store, transaction, clock_port.FixedClock(instant))
+
+    result = await service.execute(scan_id=42, adapter=adapter)
+
+    assert result == observation_recorder.RecordedSnapshot(unique_entity_ids=1, declared_total=1)
+    assert len(store.observations) == 1

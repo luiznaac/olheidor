@@ -9,6 +9,7 @@ from typing import Self, cast
 from pydantic import BaseModel, Field
 
 from olheidor.usecase.health.checker import HealthCheckResult
+from olheidor.usecase.sweep import model as sweep_model
 from olheidor.usecase.watch import model
 
 
@@ -241,3 +242,13 @@ class ScanResponse(BaseModel):
             hit_count=scan.hit_count,
             error_message=scan.error_message,
         )
+
+
+class SweepResponse(BaseModel):
+    scanned: int
+    succeeded: int
+    failed: int
+
+    @classmethod
+    def from_domain(cls, summary: sweep_model.SweepSummary) -> Self:
+        return cls(scanned=summary.scanned, succeeded=summary.succeeded, failed=summary.failed)

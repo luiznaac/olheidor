@@ -12,6 +12,8 @@ import socket
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from olheidor.usecase.commons import exceptions
+
 
 class MySqlConfig(BaseModel):
     host: str = "localhost"
@@ -31,8 +33,19 @@ class AppGatewayConfig(BaseModel):
     host: str | None = None
 
 
+class ChameidorGatewayConfig(BaseModel):
+    host: str = "http://localhost:8100"
+    token: str = ""
+    callback_host: str | None = None
+
+
 class GatewaysConfig(BaseModel):
     app: AppGatewayConfig = Field(default_factory=AppGatewayConfig)
+    chameidor: ChameidorGatewayConfig = Field(default_factory=ChameidorGatewayConfig)
+
+
+class SourcesConfig(BaseModel):
+    base_urls: dict[str, str] = Field(default_factory=dict)
 
 
 class TelemetryConfig(BaseModel):
@@ -63,11 +76,13 @@ class Settings(BaseSettings):
     telemetry_console: bool = Field(default=False, validation_alias="TELEMETRY_CONSOLE")
     service_version: str | None = Field(default=None, validation_alias="SERVICE_VERSION")
     host_name: str = Field(default_factory=socket.gethostname, validation_alias="HOSTNAME")
+    chameidor_token: str | None = Field(default=None, validation_alias="CHAMEIDOR_TOKEN")
     otel_batch_schedule_delay: int = Field(default=5000, validation_alias="OTEL_BLRP_SCHEDULE_DELAY")
     otel_metric_export_interval: int = Field(default=60000, validation_alias="OTEL_METRIC_EXPORT_INTERVAL")
 
     mysql: MySqlConfig = Field(default_factory=MySqlConfig)
     gateways: GatewaysConfig = Field(default_factory=GatewaysConfig)
+    sources: SourcesConfig = Field(default_factory=SourcesConfig)
 
     @property
     def is_dev(self) -> bool:
@@ -80,6 +95,19 @@ class Settings(BaseSettings):
     @property
     def app_host(self) -> str:
         return self.gateways.app.host or f"http://localhost:{self.http_port}"
+
+    @property
+    def chameidor_callback_host(self) -> str:
+        return self.gateways.chameidor.callback_host or f"localhost:{self.http_port}"
+
+    @property
+    def sweep_callback_token(self) -> str:
+        if self.chameidor_token:
+            return self.chameidor_token
+        if self.app_env == "prod":
+            msg = "CHAMEIDOR_TOKEN is required in prod"
+            raise exceptions.ConfigurationError(msg)
+        return "dev-chameidor-fixture-token"
 
     @property
     def telemetry(self) -> TelemetryConfig:

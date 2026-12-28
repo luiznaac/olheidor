@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 from olheidor.usecase.commons import exceptions
 from olheidor.usecase.commons import time as clock_port
 from olheidor.usecase.configuration import transaction
 from olheidor.usecase.observation import adapter as source_adapter
 from olheidor.usecase.observation import model as observation_model
 from olheidor.usecase.observation import store as observation_store
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class RecordedSnapshot:
+    unique_entity_ids: int
+    declared_total: int | None
 
 
 class RecordSourceSnapshot:
@@ -21,12 +29,15 @@ class RecordSourceSnapshot:
         self._transaction = transaction_template
         self._clock = clock
 
-    async def execute(self, scan_id: int, adapter: source_adapter.ISourceAdapter) -> None:
+    async def execute(self, scan_id: int, adapter: source_adapter.ISourceAdapter) -> RecordedSnapshot:
         """Read one source and write its snapshot into the observation store.
 
         Args:
             scan_id: The scan the observations belong to.
             adapter: The platform adapter that reads the source.
+
+        Returns:
+            The number of unique entity ids read and the source's declared total.
 
         Raises:
             InvalidArgumentError: If the adapter supplies a value for an attribute it did not declare.
@@ -39,6 +50,14 @@ class RecordSourceSnapshot:
                 msg = f"source {adapter.descriptor.slug} supplied undeclared attributes: {', '.join(undeclared)}"
                 raise exceptions.InvalidArgumentError(msg)
 
+        entities: list[observation_model.EntityObservation] = []
+        seen_entity_ids: set[str] = set()
+        for entity in snapshot.entities:
+            if entity.source_entity_id in seen_entity_ids:
+                continue
+            seen_entity_ids.add(entity.source_entity_id)
+            entities.append(entity)
+
         observed_at = self._clock.now()
 
         async def _write() -> None:
@@ -48,7 +67,7 @@ class RecordSourceSnapshot:
                 source_id,
                 [attribute_ids[attribute.code] for attribute in adapter.attributes],
             )
-            for entity in snapshot.entities:
+            for entity in entities:
                 await self._store.record_observation(
                     observation_model.ObservationRecord(
                         scan_id=scan_id,
@@ -60,3 +79,4 @@ class RecordSourceSnapshot:
                 )
 
         await self._transaction.execute(_write)
+        return RecordedSnapshot(unique_entity_ids=len(entities), declared_total=snapshot.declared_total)
