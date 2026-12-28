@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import decimal
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -53,6 +54,9 @@ class Criterion:
     attribute: str
     operator: Operator
     value: ScalarValue
+
+
+type Criteria = Sequence[Criterion]
 
 
 @dataclass(frozen=True, slots=True)

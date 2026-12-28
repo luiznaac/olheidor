@@ -12,6 +12,7 @@ import httpx
 
 from olheidor.usecase.observation import adapter as observation_adapter
 from olheidor.usecase.observation import model
+from olheidor.usecase.watch import model as watch_model
 
 _PAGE_LIMIT = 50
 _ATTRIBUTES = (
@@ -67,7 +68,7 @@ class NuvemshopAdapter:
     def attributes(self) -> tuple[model.AttributeDefinition, ...]:
         return _ATTRIBUTES
 
-    async def read(self) -> model.SourceSnapshot:
+    async def read(self, criteria: watch_model.Criteria = ()) -> model.SourceSnapshot:
         """Read the store's collection-scoped catalog through UCP.
 
         Returns:
