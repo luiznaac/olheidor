@@ -8,46 +8,37 @@ from typing import Any
 
 import httpx
 
+from olheidor.gateway.sources import attributes as source_attributes
+from olheidor.gateway.sources import base as source_base
 from olheidor.usecase.observation import adapter as observation_adapter
 from olheidor.usecase.observation import model
+from olheidor.usecase.watch import model as watch_model
 
 _SEARCH_PATH = "/api/catalog_system/pub/products/search"
 _PAGE_SIZE = 50
 _RESOURCES_TOTAL = re.compile(r"^[^/]+/(\d+)$")
 _ATTRIBUTES = (
-    model.AttributeDefinition(code="price", label="Price", value_type=model.ValueType.MONEY, unit="BRL"),
-    model.AttributeDefinition(code="list_price", label="List price", value_type=model.ValueType.MONEY, unit="BRL"),
-    model.AttributeDefinition(code="category", label="Category", value_type=model.ValueType.ENUM),
+    source_attributes.PRICE,
+    source_attributes.LIST_PRICE,
+    source_attributes.CATEGORY,
     model.AttributeDefinition(code="unit", label="Unit", value_type=model.ValueType.ENUM),
 )
 
 
-class VtexAdapter:
-    def __init__(
-        self,
-        client: httpx.AsyncClient,
-        *,
-        store: model.SourceDescriptor,
-        base_url: str,
-    ) -> None:
-        self._client = client
-        self._store = store
-        self._base_url = base_url.rstrip("/")
+class VtexAdapter(source_base.HttpSourceAdapter):
+    _attributes = _ATTRIBUTES
+    _read_path = _SEARCH_PATH
+    _platform = "vtex"
 
-    @property
-    def descriptor(self) -> model.SourceDescriptor:
-        return self._store
-
-    @property
-    def attributes(self) -> tuple[model.AttributeDefinition, ...]:
-        return _ATTRIBUTES
-
-    async def read(self) -> model.SourceSnapshot:
+    async def read(self, criteria: watch_model.Criteria = ()) -> model.SourceSnapshot:
         """Read the store's catalog search with price, list price, category and unit.
 
         `price` is VTEX `Price`, expressed per `measurementUnit`; `FullSellingPrice` is never read because
         `unitMultiplier` expresses it in the selling unit instead. `list_price` is `ListPrice` (or
         `PriceWithoutDiscount` when `ListPrice` is zero/missing) whenever it is positive.
+
+        Args:
+            criteria: Unused; the catalog is read in full and criteria gate hits later.
 
         Returns:
             The item-keyed entity observations with the catalog's declared total.
@@ -55,10 +46,11 @@ class VtexAdapter:
         Raises:
             SourceReadError: If the catalog cannot be read or returns a payload the adapter cannot trust.
         """
+        del criteria
         try:
             products, declared_total = await _catalog(self._client, self._base_url)
         except httpx.HTTPError as error:
-            raise observation_adapter.SourceReadError(f"vtex read failed for {self._store.slug}: {error}") from error
+            raise self._read_error(error) from error
         return model.SourceSnapshot(
             entities=_entities(products, self._base_url),
             declared_total=declared_total,

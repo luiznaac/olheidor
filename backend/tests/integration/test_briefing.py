@@ -116,7 +116,12 @@ class ScriptedPriceAdapter:
     def attributes(self) -> tuple[observation_model.AttributeDefinition, ...]:
         return (observation_model.AttributeDefinition("price", "Price", observation_model.ValueType.MONEY, "BRL"),)
 
-    async def read(self) -> observation_model.SourceSnapshot:
+    @property
+    def read_path(self) -> str:
+        return "/stub"
+
+    async def read(self, criteria: object = ()) -> observation_model.SourceSnapshot:
+        del criteria
         reading = self._readings[self.read_calls]
         self.read_calls += 1
         entities = tuple(
@@ -155,7 +160,12 @@ class NeighbourhoodOnlyAdapter:
             ),
         )
 
-    async def read(self) -> observation_model.SourceSnapshot:
+    @property
+    def read_path(self) -> str:
+        return "/stub"
+
+    async def read(self, criteria: object = ()) -> observation_model.SourceSnapshot:
+        del criteria
         return observation_model.SourceSnapshot(
             entities=tuple(
                 observation_model.EntityObservation(

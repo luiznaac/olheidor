@@ -23,6 +23,9 @@ _Avoid_: product, item, SKU, listing.
 **Attribute** — one fact a source publishes about an entity, declared once with a type (money, area, integer, text, enum), a unit and a label; a source supplies it or not, and its coverage says which.
 _Avoid_: field, property, column.
 
+**Read path** — the plain-HTTP path an adapter declares to reach a source: an API endpoint, a sitemap or a rendered page's JSON-LD.
+_Avoid_: browser, scraper.
+
 **Coverage** — what a source can supply: a row per source and attribute, and a scan's reach over its constraint range (`COMPLETE` or `PARTIAL`); a source that cannot supply a criterion's attribute is named in the health footer with the count it could not match.
 _Avoid_: completeness, support matrix.
 

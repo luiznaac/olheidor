@@ -5,18 +5,21 @@ from __future__ import annotations
 import decimal
 import html.parser
 import urllib.parse
-import xml.etree.ElementTree
 from typing import Any
 
 import httpx
 
+from olheidor.gateway.sources import attributes as source_attributes
+from olheidor.gateway.sources import base as source_base
+from olheidor.gateway.sources import reading
 from olheidor.usecase.observation import adapter as observation_adapter
 from olheidor.usecase.observation import model
+from olheidor.usecase.watch import model as watch_model
 
 _PAGE_LIMIT = 50
 _ATTRIBUTES = (
-    model.AttributeDefinition(code="price", label="Price", value_type=model.ValueType.MONEY, unit="BRL"),
-    model.AttributeDefinition(code="category", label="Category", value_type=model.ValueType.ENUM),
+    source_attributes.PRICE,
+    source_attributes.CATEGORY,
 )
 
 
@@ -47,27 +50,12 @@ class _CollectionPageParser(html.parser.HTMLParser):
         return " ".join("".join(self._h1_parts).split())
 
 
-class NuvemshopAdapter:
-    def __init__(
-        self,
-        client: httpx.AsyncClient,
-        *,
-        store: model.SourceDescriptor,
-        base_url: str,
-    ) -> None:
-        self._client = client
-        self._store = store
-        self._base_url = base_url.rstrip("/")
+class NuvemshopAdapter(source_base.HttpSourceAdapter):
+    _attributes = _ATTRIBUTES
+    _read_path = "/.well-known/ucp → MCP search_catalog"
+    _platform = "nuvemshop"
 
-    @property
-    def descriptor(self) -> model.SourceDescriptor:
-        return self._store
-
-    @property
-    def attributes(self) -> tuple[model.AttributeDefinition, ...]:
-        return _ATTRIBUTES
-
-    async def read(self) -> model.SourceSnapshot:
+    async def read(self, criteria: watch_model.Criteria = ()) -> model.SourceSnapshot:
         """Read the store's collection-scoped catalog through UCP.
 
         Returns:
@@ -81,9 +69,7 @@ class NuvemshopAdapter:
             products, declared_total = await _catalog(self._client, endpoint)
             categories = await _collection_categories(self._client, self._base_url, products)
         except httpx.HTTPError as error:
-            raise observation_adapter.SourceReadError(
-                f"nuvemshop read failed for {self._store.slug}: {error}"
-            ) from error
+            raise self._read_error(error) from error
         return model.SourceSnapshot(
             entities=_entities(products, categories, self._base_url),
             declared_total=declared_total,
@@ -193,15 +179,15 @@ async def _collection_categories(
     base_url: str,
     products: list[dict[str, Any]],
 ) -> dict[str, str]:
-    product_paths = {_normalized_path(_product_url(product, base_url)) for product in products}
+    product_paths = {reading.normalized_path(_product_url(product, base_url)) for product in products}
     if not product_paths:
         return {}
-    sitemap_urls = await _sitemap_locs(client, f"{base_url}/sitemap.xml")
+    sitemap_urls = await reading.sitemap_locs(client, f"{base_url}/sitemap.xml")
     categories: dict[str, str] = {}
     seen_paths: set[str] = set()
     for loc in sitemap_urls:
-        path = _normalized_path(loc)
-        if path == "/" or path in product_paths or path in seen_paths or _is_non_page(path):
+        path = reading.normalized_path(loc)
+        if path == "/" or path in product_paths or path in seen_paths or reading.is_non_page(path):
             continue
         seen_paths.add(path)
         response = await client.get(loc)
@@ -213,35 +199,13 @@ async def _collection_categories(
         matched = [
             target
             for link in parser.links
-            if (target := _normalized_path(urllib.parse.urljoin(loc, link))) in product_paths
+            if (target := reading.normalized_path(urllib.parse.urljoin(loc, link))) in product_paths
         ]
         if not matched:
             continue
         for product_path in matched:
             categories.setdefault(product_path, parser.h1)
     return categories
-
-
-async def _sitemap_locs(
-    client: httpx.AsyncClient,
-    sitemap_url: str,
-    depth: int = 0,
-) -> list[str]:
-    response = await client.get(sitemap_url)
-    response.raise_for_status()
-    try:
-        root = xml.etree.ElementTree.fromstring(response.content)
-    except xml.etree.ElementTree.ParseError as error:
-        raise observation_adapter.SourceReadError(f"store sitemap at {sitemap_url} is not valid XML") from error
-    if _local_name(root.tag) == "sitemapindex":
-        if depth >= 2:
-            return []
-        locs: list[str] = []
-        for child in root.iter():
-            if _local_name(child.tag) == "loc" and child.text:
-                locs.extend(await _sitemap_locs(client, child.text.strip(), depth + 1))
-        return locs
-    return [element.text.strip() for element in root.iter() if _local_name(element.tag) == "loc" and element.text]
 
 
 def _entities(
@@ -253,7 +217,7 @@ def _entities(
     seen_variant_ids: set[str] = set()
     for product in products:
         product_url = _product_url(product, base_url)
-        category = categories.get(_normalized_path(product_url))
+        category = categories.get(reading.normalized_path(product_url))
         if category is None:
             continue
         variants = product.get("variants", [])
@@ -291,7 +255,7 @@ def _price(variant: dict[str, Any]) -> decimal.Decimal:
         raise observation_adapter.SourceReadError("nuvemshop variant price amount is not integer cents")
     if currency != "BRL":
         raise observation_adapter.SourceReadError(f"nuvemshop price currency {currency!r} is not BRL")
-    return (decimal.Decimal(amount) / decimal.Decimal(100)).quantize(decimal.Decimal("0.01"))
+    return reading.money(decimal.Decimal(amount) / decimal.Decimal(100))
 
 
 def _entity_title(product: dict[str, Any], variant: dict[str, Any]) -> str:
@@ -312,18 +276,3 @@ def _product_url(product: dict[str, Any], base_url: str) -> str:
     if isinstance(handle, str) and handle:
         return f"{base_url}/produtos/{handle}/"
     raise observation_adapter.SourceReadError("nuvemshop product has no url or handle")
-
-
-def _normalized_path(url: str) -> str:
-    path = urllib.parse.urlsplit(url).path or "/"
-    if len(path) > 1:
-        return path.rstrip("/") or "/"
-    return path
-
-
-def _is_non_page(path: str) -> bool:
-    return path.endswith((".xml", ".md", ".txt", ".json"))
-
-
-def _local_name(tag: str) -> str:
-    return tag.rsplit("}", 1)[-1]

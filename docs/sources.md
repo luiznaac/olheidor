@@ -40,3 +40,24 @@ What each source is, how it is read, and which fields a read actually returns. P
 
 - No used apartment listing publishes a declared list price except PipeImob's badge; a development's `A partir de` card is a floor price, not a listing's list price, and is dropped at the adapter.
 - One listing, many sites: the PipeImob network duplicates every listing across broker domains at prices that are not identical.
+
+## Declared read paths (v1 adapters, ADR 0007)
+
+Every adapter reads plain HTTP. The rendered-only and custom shops fetch the product page HTML and
+read its schema.org `Product` JSON-LD; no browser executes the page. These are the adapters' declared
+read paths (implementation, not a re-probe): Wix and Tray render their body client-side, while their
+server HTML carries the product's head metadata and JSON-LD. Shopify and WooCommerce record
+the declared list price (`compare_at_price`, `regular_price` when `on_sale`); the rendered-only and
+custom adapters declare `price` only and never scrape a struck price or percentage-off badge into a
+list price.
+
+- Nuvemshop (Sydra, Veraz, Kafé, Bixo, Cafezices, Elizabete, No Name, Royalty, Astral, Ayó):
+  `/.well-known/ucp` → MCP `search_catalog` (plus collection pages for category).
+- Shopify (Prosperium, Cafellow, Dropit, Velvy): `GET /products.json` until an empty page.
+- WooCommerce (Unique): `GET /wp-json/wc/store/v1/products`, `X-WP-Total` as the declared total.
+- Loja Integrada (Dora): `GET /sitemap/product-1.xml` then `/produto/...` product pages.
+- Tray (Fuzz): `GET /sitemap.xml` then `/produto/...` rendered product pages.
+- Wix (Certo): `GET /sitemap.xml` then `/product...` rendered product pages.
+- Manifesto: `GET /sitemap.xml` then `/produto/{slug}` pages.
+- Veroo: `GET /loja/cafes` then product pages (regular price, never the club price).
+- coffee&joy: `GET /store/categorias/cafes` then product pages.

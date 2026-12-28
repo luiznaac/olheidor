@@ -4,21 +4,26 @@ from __future__ import annotations
 
 import datetime
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, cast
 
 import sqlalchemy as sa
+import sqlalchemy.engine
+import sqlalchemy.ext.asyncio as sa_asyncio
 from sqlalchemy.dialects import mysql
-from sqlalchemy.ext import asyncio as sa_asyncio
 
 from olheidor.persistence.configuration import timestamps, transaction
 from olheidor.persistence.observation import entity
-from olheidor.usecase.commons import exceptions
 from olheidor.usecase.observation import model
+
+_LAST_INSERT_ID = sa.text("LAST_INSERT_ID(id)")
 
 
 class SqlAlchemyObservationStore:
     async def ensure_source(self, source: model.SourceDescriptor, observed_at: datetime.datetime) -> int:
         """Return the source's row id, inserting the row when the slug is new.
+
+        The upsert is concurrency-safe: a sweep scans subscriptions in parallel and two
+        shops may insert the same source or attribute row in the same tick.
 
         Args:
             source: The source descriptor read from the adapter.
@@ -28,12 +33,7 @@ class SqlAlchemyObservationStore:
             The source row id.
         """
         session = transaction.current_session()
-        existing = (
-            await session.execute(sa.select(entity.SourceEntity).where(entity.SourceEntity.slug == source.slug))
-        ).scalar_one_or_none()
-        if existing is not None:
-            return existing.id
-        inserted = await session.execute(
+        statement = (
             mysql.insert(entity.SourceEntity)
             .values(
                 slug=source.slug,
@@ -41,9 +41,16 @@ class SqlAlchemyObservationStore:
                 platform=source.platform,
                 created_at=timestamps.to_db(observed_at),
             )
-            .on_duplicate_key_update(id=sa.func.last_insert_id(entity.SourceEntity.id))
+            .on_duplicate_key_update(id=_LAST_INSERT_ID)
         )
-        return _last_insert_id(inserted, "source", source.slug)
+        cursor = cast(sqlalchemy.engine.CursorResult[Any], await session.execute(statement))
+        source_id = cursor.lastrowid
+        if source_id is None:
+            found = await session.execute(
+                sa.select(entity.SourceEntity.id).where(entity.SourceEntity.slug == source.slug).with_for_update()
+            )
+            source_id = found.scalar_one()
+        return int(source_id)
 
     async def ensure_attributes(self, attributes: Sequence[model.AttributeDefinition]) -> dict[str, int]:
         """Return attribute row ids keyed by code, inserting missing definitions.
@@ -57,15 +64,7 @@ class SqlAlchemyObservationStore:
         session = transaction.current_session()
         attribute_ids: dict[str, int] = {}
         for attribute in attributes:
-            existing = (
-                await session.execute(
-                    sa.select(entity.AttributeEntity).where(entity.AttributeEntity.code == attribute.code)
-                )
-            ).scalar_one_or_none()
-            if existing is not None:
-                attribute_ids[attribute.code] = existing.id
-                continue
-            inserted = await session.execute(
+            statement = (
                 mysql.insert(entity.AttributeEntity)
                 .values(
                     code=attribute.code,
@@ -73,9 +72,18 @@ class SqlAlchemyObservationStore:
                     value_type=attribute.value_type.value,
                     unit=attribute.unit,
                 )
-                .on_duplicate_key_update(id=sa.func.last_insert_id(entity.AttributeEntity.id))
+                .on_duplicate_key_update(id=_LAST_INSERT_ID)
             )
-            attribute_ids[attribute.code] = _last_insert_id(inserted, "attribute", attribute.code)
+            cursor = cast(sqlalchemy.engine.CursorResult[Any], await session.execute(statement))
+            attribute_id = cursor.lastrowid
+            if attribute_id is None:
+                found = await session.execute(
+                    sa.select(entity.AttributeEntity.id)
+                    .where(entity.AttributeEntity.code == attribute.code)
+                    .with_for_update()
+                )
+                attribute_id = found.scalar_one()
+            attribute_ids[attribute.code] = int(attribute_id)
         return attribute_ids
 
     async def replace_coverage(self, source_id: int, attribute_ids: Sequence[int]) -> None:
@@ -157,20 +165,7 @@ async def _ensure_entity(
     record: model.ObservationRecord,
     at: datetime.datetime,
 ) -> int:
-    entity_row = (
-        await session.execute(
-            sa.select(entity.EntityEntity).where(
-                entity.EntityEntity.source_id == record.source_id,
-                entity.EntityEntity.source_entity_id == record.entity.source_entity_id,
-            )
-        )
-    ).scalar_one_or_none()
-    if entity_row is not None:
-        entity_row.url = record.entity.url
-        entity_row.title = record.entity.title
-        entity_row.last_seen_at = at
-        return entity_row.id
-    inserted = await session.execute(
+    statement = (
         mysql.insert(entity.EntityEntity)
         .values(
             source_id=record.source_id,
@@ -181,13 +176,25 @@ async def _ensure_entity(
             last_seen_at=at,
         )
         .on_duplicate_key_update(
-            id=sa.func.last_insert_id(entity.EntityEntity.id),
+            id=_LAST_INSERT_ID,
             url=record.entity.url,
             title=record.entity.title,
             last_seen_at=at,
         )
     )
-    return _last_insert_id(inserted, "entity", record.entity.source_entity_id)
+    cursor = cast(sqlalchemy.engine.CursorResult[Any], await session.execute(statement))
+    entity_id = cursor.lastrowid
+    if entity_id is None:
+        found = await session.execute(
+            sa.select(entity.EntityEntity.id)
+            .where(
+                entity.EntityEntity.source_id == record.source_id,
+                entity.EntityEntity.source_entity_id == record.entity.source_entity_id,
+            )
+            .with_for_update()
+        )
+        entity_id = found.scalar_one()
+    return int(entity_id)
 
 
 async def _upsert_entity_value(
@@ -222,15 +229,6 @@ async def _upsert_entity_value(
             enum_value=value.enum,
         )
     )
-
-
-def _last_insert_id(result: sa.Result[Any], table: str, key: str) -> int:
-    if not isinstance(result, sa.CursorResult):
-        raise exceptions.DataIntegrityError(f"could not resolve the {table} row id for {key}")
-    row_id = result.lastrowid
-    if row_id is None:
-        raise exceptions.DataIntegrityError(f"could not resolve the {table} row id for {key}")
-    return int(row_id)
 
 
 def _assign_typed(
