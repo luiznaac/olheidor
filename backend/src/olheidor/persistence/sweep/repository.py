@@ -7,17 +7,12 @@ import datetime
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from olheidor.persistence.configuration import timestamps
 from olheidor.persistence.configuration.transaction import current_session
 from olheidor.persistence.observation import entity as orm
 from olheidor.usecase.commons import exceptions
 from olheidor.usecase.observation import model as observation_model
 from olheidor.usecase.sweep import model
-
-
-def _to_db(value: datetime.datetime) -> datetime.datetime:
-    if value.tzinfo is None:
-        return value
-    return value.astimezone(datetime.UTC).replace(tzinfo=None)
 
 
 def _duration_ms(started_at: datetime.datetime, finished_at: datetime.datetime) -> int:
@@ -35,7 +30,7 @@ class SqlAlchemySweepRepository:
             The number of stale RUNNING scans closed.
         """
         session = current_session()
-        return await _close_stale_running(session, _to_db(now))
+        return await _close_stale_running(session, timestamps.to_db(now))
 
     async def list_due_subscriptions(self, now: datetime.datetime) -> list[model.DueSubscription]:
         """Return active, unretired subscriptions whose scan clock is due.
@@ -47,14 +42,27 @@ class SqlAlchemySweepRepository:
             The due subscriptions in id order.
         """
         session = current_session()
+        latest_revision = (
+            sa.select(sa.func.max(orm.WatchRevisionEntity.revision))
+            .where(orm.WatchRevisionEntity.watch_id == orm.WatchEntity.id)
+            .correlate(orm.WatchEntity)
+            .scalar_subquery()
+        )
         result = await session.execute(
-            sa.select(orm.SubscriptionEntity, orm.SourceEntity)
+            sa.select(orm.SubscriptionEntity, orm.SourceEntity, orm.WatchRevisionEntity.name)
             .join(orm.WatchEntity, orm.SubscriptionEntity.watch_id == orm.WatchEntity.id)
+            .join(
+                orm.WatchRevisionEntity,
+                sa.and_(
+                    orm.WatchRevisionEntity.watch_id == orm.WatchEntity.id,
+                    orm.WatchRevisionEntity.revision == latest_revision,
+                ),
+            )
             .join(orm.SourceEntity, orm.SubscriptionEntity.source_id == orm.SourceEntity.id)
             .where(
                 orm.WatchEntity.paused == sa.false(),
                 orm.SubscriptionEntity.retired_at.is_(None),
-                orm.SubscriptionEntity.next_scan_at <= _to_db(now),
+                orm.SubscriptionEntity.next_scan_at <= timestamps.to_db(now),
             )
             .order_by(orm.SubscriptionEntity.id)
         )
@@ -62,13 +70,14 @@ class SqlAlchemySweepRepository:
             model.DueSubscription(
                 id=subscription.id,
                 watch_id=subscription.watch_id,
+                watch_name=watch_name,
                 source=observation_model.SourceDescriptor(
                     slug=source.slug,
                     name=source.name,
                     platform=source.platform,
                 ),
             )
-            for subscription, source in result.all()
+            for subscription, source, watch_name in result.all()
         ]
 
     async def begin_scan(self, subscription_id: int, *, now: datetime.datetime) -> int:
@@ -82,7 +91,7 @@ class SqlAlchemySweepRepository:
             The newly spawned scan's row id.
         """
         session = current_session()
-        now_db = _to_db(now)
+        now_db = timestamps.to_db(now)
         await _close_stale_running(session, now_db, subscription_id=subscription_id)
         scan = orm.ScanEntity(
             subscription_id=subscription_id,
@@ -122,7 +131,7 @@ class SqlAlchemySweepRepository:
             ResourceNotFoundError: If the scan or subscription row is missing.
         """
         session = current_session()
-        finished_db = _to_db(finished_at)
+        finished_db = timestamps.to_db(finished_at)
         scan = await session.get(orm.ScanEntity, scan_id, with_for_update=True)
         if scan is None:
             raise exceptions.ResourceNotFoundError("scan", str(scan_id))
@@ -137,7 +146,7 @@ class SqlAlchemySweepRepository:
         subscription = await session.get(orm.SubscriptionEntity, subscription_id, with_for_update=True)
         if subscription is None:
             raise exceptions.ResourceNotFoundError("subscription", str(subscription_id))
-        subscription.next_scan_at = _to_db(next_scan_at)
+        subscription.next_scan_at = timestamps.to_db(next_scan_at)
 
 
 async def _close_stale_running(

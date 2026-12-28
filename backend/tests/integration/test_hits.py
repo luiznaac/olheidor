@@ -298,7 +298,12 @@ async def test_the_sweep_turns_changing_prices_into_hits_and_marks_suspects(
         ],
     )
     clock = fixtures.MutableClock(datetime.datetime(2026, 12, 28, 5, 0, tzinfo=datetime.UTC))
-    container = Container(settings, clock=clock, source_adapters=ScriptedResolver(adapter))
+    container = Container(
+        settings,
+        clock=clock,
+        source_adapters=ScriptedResolver(adapter),
+        briefing_gateway=fixtures.StubBriefingGateway(),
+    )
     try:
         await container.watch_service.create_watch(
             watch_model.WatchDefinition(

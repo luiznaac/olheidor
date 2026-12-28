@@ -25,14 +25,15 @@ import sqlalchemy as sa
 from sqlalchemy.ext import asyncio as sa_asyncio
 from testcontainers import mysql as testcontainers_mysql
 
+# Populates Base.metadata as a side effect of import, same as alembic/env.py.
+from olheidor.persistence.briefing import entity as _briefing_entity  # noqa: F401
 from olheidor.persistence.configuration import base as persistence_base
 from olheidor.persistence.configuration import database as persistence_database
-
-# Populates Base.metadata as a side effect of import, same as alembic/env.py.
 from olheidor.persistence.observation import entity as _entity  # noqa: F401
 from tests.fixtures import OBSERVATION_STORE_TABLES
 
 _BACKEND_DIR = pathlib.Path(__file__).resolve().parent.parent.parent
+_HEAD = "0002_briefing_error"
 
 
 def _database_url(mysql: testcontainers_mysql.MySqlContainer) -> str:
@@ -201,11 +202,11 @@ async def _assert_rejected(url: str, statements: list[str]) -> None:
             await engine.dispose()
 
 
-async def _create_schema_from_metadata(url: str) -> None:
+async def _drop_alembic_version(url: str) -> None:
     engine = _engine(url)
     try:
         async with engine.begin() as conn:
-            await conn.run_sync(persistence_base.Base.metadata.create_all)
+            await conn.execute(sa.text("DROP TABLE alembic_version"))
     finally:
         await engine.dispose()
 
@@ -286,7 +287,7 @@ def test_migrate_script_applies_pending_migrations_at_boot(
         result = _run_migrate_script()
 
         assert result.returncode == 0, result.stderr
-        assert asyncio.run(_alembic_version(url)) == "0001_baseline"
+        assert asyncio.run(_alembic_version(url)) == _HEAD
         assert asyncio.run(_tables(url)) >= OBSERVATION_STORE_TABLES
 
 
@@ -295,10 +296,11 @@ def test_migrate_script_baselines_a_pre_migration_schema_instead_of_rerunning(
     mysql: testcontainers_mysql.MySqlContainer,
 ) -> None:
     with _env_for(mysql) as url:
-        asyncio.run(_create_schema_from_metadata(url))
+        alembic.command.upgrade(_alembic_config(), "0001_baseline")
+        asyncio.run(_drop_alembic_version(url))
 
         result = _run_migrate_script()
 
         assert result.returncode == 0, result.stderr
-        assert asyncio.run(_alembic_version(url)) == "0001_baseline"
+        assert asyncio.run(_alembic_version(url)) == _HEAD
         assert asyncio.run(_tables(url)) >= OBSERVATION_STORE_TABLES

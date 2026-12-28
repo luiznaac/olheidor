@@ -17,7 +17,7 @@ Or boot the full stack (backend + built SPA + MySQL) with `docker compose up --b
 
 The API listens on `http://localhost:8160`; MySQL publishes on `localhost:8162`.
 
-The daily sweep is triggered by one shared chameidor periodic task (`0 6 * * *`) calling `POST /sweep`; configure the chameidor gateway, callback credentials and source base URLs as listed in `.env.example`. Without the gateway token the app boots and skips registration.
+The daily sweep is triggered by one shared chameidor periodic task (`0 6 * * *`) calling `POST /sweep`; configure the chameidor gateway, callback credentials and source base URLs as listed in `.env.example`. Without the gateway token the app boots and skips registration. Each watch's hits are POSTed signed to the Hermes `watcher-brief` route at `GATEWAYS__HERMES__URL` with the HMAC secret in `WATCHER_WEBHOOK_SECRET` (Vault key `watcher_webhook_secret`), which writes the briefing to #pingos.
 
 <!-- TODO: replace the prerequisites with the product's own and paste the real /health output transcript here. -->
 

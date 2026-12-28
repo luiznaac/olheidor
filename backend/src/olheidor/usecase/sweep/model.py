@@ -38,6 +38,7 @@ def coverage_for(unique_entity_ids: int, declared_total: int | None) -> Coverage
 class DueSubscription:
     id: int
     watch_id: int
+    watch_name: str
     source: observation_model.SourceDescriptor
 
 

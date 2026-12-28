@@ -28,3 +28,9 @@ class UnauthorizedError(DomainError):
 
 class ConfigurationError(DomainError):
     """A required runtime configuration value is missing."""
+
+
+def error_message(error: Exception, *, limit: int = 2000) -> str:
+    """Return a bounded message for a caught error, falling back to its class name."""
+    message = str(error).strip() or type(error).__name__
+    return message[:limit]

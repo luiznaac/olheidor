@@ -50,5 +50,5 @@ _Avoid_: match, alert, result.
 **Cadence** — how often a watch's scans fall due; one value for every watch in v1, a single daily scan at 06:00, held to a closed set because each distinct value is a permanent chameidor registration.
 _Avoid_: schedule, interval, frequency, cron.
 
-**Briefing** — what one finished scan produces in Discord: the watch name and scan time, one interpreted sentence over the hits, the hits grouped by source and ordered by the strongest drop in each group, and a health footer when a source failed. One briefing may span numbered parts when it outgrows a single message. A scan with no hits produces no briefing.
+**Briefing** — what one finished scan produces in Discord: the watch name and scan time, one interpreted sentence over the hits, the hits grouped by source with a `· N` header (`· 0` for a covered source with nothing to say) and ordered by the strongest drop in each group, new listings after drops, and a health footer naming a source that failed or could not supply a criterion (with the count it could not match). One briefing may span numbered parts when it outgrows a single message; the footer rides the last part. A scan with no hits produces no briefing.
 _Avoid_: alert, notification, digest, report.

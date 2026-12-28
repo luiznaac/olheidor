@@ -222,6 +222,7 @@ async def test_a_scan_past_the_deadline_records_failure_and_partial_coverage(
                 repository=hits_repository.SqlAlchemyHitRepository(),
                 transactions=container.transaction_template,
             ),
+            briefing_delivery=container.briefing_delivery,
             transactions=container.transaction_template,
             clock=clock,
             deadline_seconds=0.01,
@@ -246,7 +247,10 @@ async def test_pause_retire_and_resume_need_no_scheduler_call(
     clock = fixtures.MutableClock(datetime.datetime(2026, 12, 28, 5, 0, tzinfo=datetime.UTC))
     adapter = fixtures.StubSourceAdapter(SHOP_A, entities=1, declared_total=1)
     container = application_container.Container(
-        settings, clock=clock, source_adapters=fixtures.StubSourceAdapterResolver({"shop-a": adapter})
+        settings,
+        clock=clock,
+        source_adapters=fixtures.StubSourceAdapterResolver({"shop-a": adapter}),
+        briefing_gateway=fixtures.StubBriefingGateway(),
     )
     transport = httpx.ASGITransport(app=container.app)
     bearer = {"Authorization": "Bearer dev-chameidor-fixture-token"}

@@ -8,14 +8,11 @@ import decimal
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from olheidor.persistence.configuration import timestamps
 from olheidor.persistence.configuration.transaction import current_session
 from olheidor.persistence.observation import entity as orm
 from olheidor.usecase.commons.exceptions import DataIntegrityError, ResourceNotFoundError
 from olheidor.usecase.watch import model
-
-
-def _to_db(instant: datetime.datetime) -> datetime.datetime:
-    return instant.astimezone(datetime.UTC).replace(tzinfo=None)
 
 
 def _from_db(instant: datetime.datetime) -> datetime.datetime:
@@ -347,7 +344,7 @@ class WatchRepository:
         next_scan_at: datetime.datetime,
     ) -> model.Watch:
         session = current_session()
-        now_db = _to_db(now)
+        now_db = timestamps.to_db(now)
         watch_row = orm.WatchEntity(paused=False, created_at=now_db, updated_at=now_db)
         session.add(watch_row)
         await session.flush()
@@ -358,7 +355,7 @@ class WatchRepository:
             watch_row.id,
             definition.sources,
             now=now_db,
-            next_scan_at=_to_db(next_scan_at),
+            next_scan_at=timestamps.to_db(next_scan_at),
         )
         await session.flush()
         return await _load_watch(session, watch_row.id)
@@ -375,7 +372,7 @@ class WatchRepository:
         watch_row = await session.get(orm.WatchEntity, watch_id, with_for_update=True)
         if watch_row is None:
             raise ResourceNotFoundError("watch", str(watch_id))
-        now_db = _to_db(now)
+        now_db = timestamps.to_db(now)
         latest_result = await session.execute(
             sa.select(sa.func.max(orm.WatchRevisionEntity.revision)).where(orm.WatchRevisionEntity.watch_id == watch_id)
         )
@@ -397,7 +394,7 @@ class WatchRepository:
             watch_id,
             definition.sources,
             now=now_db,
-            next_scan_at=_to_db(next_scan_at),
+            next_scan_at=timestamps.to_db(next_scan_at),
         )
         watch_row.updated_at = now_db
         await session.flush()
@@ -416,7 +413,7 @@ class WatchRepository:
         if watch_row is None:
             raise ResourceNotFoundError("watch", str(watch_id))
         watch_row.paused = paused
-        watch_row.updated_at = _to_db(now)
+        watch_row.updated_at = timestamps.to_db(now)
         if rescan_at is not None:
             await session.execute(
                 sa.update(orm.SubscriptionEntity)
@@ -424,7 +421,7 @@ class WatchRepository:
                     orm.SubscriptionEntity.watch_id == watch_id,
                     orm.SubscriptionEntity.retired_at.is_(None),
                 )
-                .values(next_scan_at=_to_db(rescan_at))
+                .values(next_scan_at=timestamps.to_db(rescan_at))
             )
         await session.flush()
         return await _load_watch(session, watch_id)
@@ -497,7 +494,7 @@ class SubscriptionRepository:
         if row is None:
             raise ResourceNotFoundError("subscription", str(subscription_id))
         if row.retired_at is None:
-            row.retired_at = _to_db(now)
+            row.retired_at = timestamps.to_db(now)
             await session.flush()
         return await self.get_subscription(subscription_id)
 
@@ -508,7 +505,7 @@ class SubscriptionRepository:
             raise ResourceNotFoundError("subscription", str(subscription_id))
         if row.retired_at is not None:
             row.retired_at = None
-            row.next_scan_at = _to_db(now)
+            row.next_scan_at = timestamps.to_db(now)
             await session.flush()
         return await self.get_subscription(subscription_id)
 

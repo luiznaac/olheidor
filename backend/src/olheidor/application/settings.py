@@ -39,9 +39,14 @@ class ChameidorGatewayConfig(BaseModel):
     callback_host: str | None = None
 
 
+class HermesGatewayConfig(BaseModel):
+    url: str = "http://hermes:8644/webhooks/watcher-brief"
+
+
 class GatewaysConfig(BaseModel):
     app: AppGatewayConfig = Field(default_factory=AppGatewayConfig)
     chameidor: ChameidorGatewayConfig = Field(default_factory=ChameidorGatewayConfig)
+    hermes: HermesGatewayConfig = Field(default_factory=HermesGatewayConfig)
 
 
 class SourcesConfig(BaseModel):
@@ -77,6 +82,7 @@ class Settings(BaseSettings):
     service_version: str | None = Field(default=None, validation_alias="SERVICE_VERSION")
     host_name: str = Field(default_factory=socket.gethostname, validation_alias="HOSTNAME")
     chameidor_token: str | None = Field(default=None, validation_alias="CHAMEIDOR_TOKEN")
+    watcher_webhook_secret: str | None = Field(default=None, validation_alias="WATCHER_WEBHOOK_SECRET")
     otel_batch_schedule_delay: int = Field(default=5000, validation_alias="OTEL_BLRP_SCHEDULE_DELAY")
     otel_metric_export_interval: int = Field(default=60000, validation_alias="OTEL_METRIC_EXPORT_INTERVAL")
 
@@ -108,6 +114,15 @@ class Settings(BaseSettings):
             msg = "CHAMEIDOR_TOKEN is required in prod"
             raise exceptions.ConfigurationError(msg)
         return "dev-chameidor-fixture-token"
+
+    @property
+    def briefing_webhook_secret(self) -> str:
+        if self.watcher_webhook_secret:
+            return self.watcher_webhook_secret
+        if self.app_env == "prod":
+            msg = "WATCHER_WEBHOOK_SECRET is required in prod"
+            raise exceptions.ConfigurationError(msg)
+        return "dev-watcher-webhook-fixture-secret"
 
     @property
     def telemetry(self) -> TelemetryConfig:

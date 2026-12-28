@@ -27,12 +27,14 @@ from olheidor.gateway.chameidor import tasks as chameidor_tasks
 from olheidor.gateway.configuration.http_client import build_http_client
 from olheidor.gateway.health.app_health_gateway import AppHealthGateway
 from olheidor.gateway.health.http_client_health_check import HttpClientHealthCheck
+from olheidor.gateway.hermes import briefing_gateway as hermes_briefing_gateway
 from olheidor.gateway.sources import registry as source_registry
 from olheidor.httpapi.configuration.server import build_app, install_request_context_middleware
 from olheidor.httpapi.controller import sweep_controller
 from olheidor.httpapi.controller.base import IController
 from olheidor.httpapi.controller.health_controller import HealthController
 from olheidor.httpapi.controller.watch_controller import WatchController
+from olheidor.persistence.briefing import repository as briefing_repository
 from olheidor.persistence.configuration.database import build_engine, build_session_factory
 from olheidor.persistence.configuration.transaction import SqlAlchemyTransactionTemplate
 from olheidor.persistence.health.mysql_health_check import MySqlConnectionHealthCheck
@@ -40,6 +42,8 @@ from olheidor.persistence.hits import repository as hits_repository
 from olheidor.persistence.observation import repository as observation_repository
 from olheidor.persistence.sweep import repository as sweep_repository
 from olheidor.persistence.watch import repository as watch_repository
+from olheidor.usecase.briefing import gateway as briefing_gateway_port
+from olheidor.usecase.briefing import service as briefing_service
 from olheidor.usecase.commons.logging import get_logger
 from olheidor.usecase.commons.time import IClock, SystemClock
 from olheidor.usecase.health.checker import IHealthChecker
@@ -63,6 +67,7 @@ class Container:
         telemetry: Telemetry | None = None,
         health_checkers: Sequence[IHealthChecker] | None = None,
         source_adapters: sweep_gateway.ISourceAdapterResolver | None = None,
+        briefing_gateway: briefing_gateway_port.IBriefingGateway | None = None,
     ) -> None:
         self.settings = settings
         self.clock: IClock = clock or SystemClock()
@@ -109,6 +114,21 @@ class Container:
             repository=hits_repository.SqlAlchemyHitRepository(),
             transactions=self.transaction_template,
         )
+        self.briefing_gateway: briefing_gateway_port.IBriefingGateway = (
+            briefing_gateway
+            if briefing_gateway is not None
+            else hermes_briefing_gateway.HermesBriefingGateway(
+                self.http_client,
+                url=settings.gateways.hermes.url,
+                secret=settings.briefing_webhook_secret,
+            )
+        )
+        self.briefing_delivery = briefing_service.DeliverBriefings(
+            gateway=self.briefing_gateway,
+            errors=briefing_repository.SqlAlchemyBriefingErrorRepository(),
+            transactions=self.transaction_template,
+            clock=self.clock,
+        )
         self.sweep_service = sweep_service.SweepService(
             repository=sweep_repository.SqlAlchemySweepRepository(),
             adapters=self.source_adapters,
@@ -118,6 +138,7 @@ class Container:
                 self.clock,
             ),
             hit_evaluator=self.hit_evaluator,
+            briefing_delivery=self.briefing_delivery,
             transactions=self.transaction_template,
             clock=self.clock,
         )
