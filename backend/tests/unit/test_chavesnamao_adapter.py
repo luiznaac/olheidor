@@ -151,3 +151,34 @@ async def test_a_blocked_deep_page_ends_the_walk_keeping_the_cards_read() -> Non
     assert requested_pages == [1, 2]
     assert snapshot.declared_total == 5
     assert [entity.source_entity_id for entity in snapshot.entities] == ["2001"]
+
+
+async def test_a_card_without_a_private_area_is_dropped_instead_of_failing_the_read() -> None:
+    page = (
+        "<html><body><h1>Apartamentos à venda em Água Verde</h1>"
+        "<h2>2 imóveis encontrados</h2>"
+        '<article class="property-card" data-ref="2001">'
+        '<a href="/imovel/apartamento-2001"><h3>Apartamento 2001</h3></a>'
+        '<p class="price">R$ 450.000</p><p class="details">60 m² · 2 quartos</p>'
+        "</article>"
+        '<article class="property-card" data-ref="2002">'
+        '<a href="/imovel/apartamento-2002"><h3>Apartamento 2002</h3></a>'
+        '<p class="price">R$ 350.000</p><p class="details">2 quartos</p>'
+        "</article></body></html>"
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.params.get("pg", "1") != "1":
+            return httpx.Response(404, text="not found")
+        return httpx.Response(200, text=page)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter = chavesnamao_adapter.ChavesNaMaoAdapter(
+            client,
+            source=fixtures.CHAVES_SOURCE,
+            base_url="https://chaves.example/apartamentos-a-venda/pr-curitiba",
+        )
+        snapshot = await adapter.read(_criteria())
+
+    assert snapshot.declared_total == 2
+    assert [entity.source_entity_id for entity in snapshot.entities] == ["2001"]
