@@ -36,6 +36,7 @@ from olheidor.httpapi.controller.watch_controller import WatchController
 from olheidor.persistence.configuration.database import build_engine, build_session_factory
 from olheidor.persistence.configuration.transaction import SqlAlchemyTransactionTemplate
 from olheidor.persistence.health.mysql_health_check import MySqlConnectionHealthCheck
+from olheidor.persistence.hits import repository as hits_repository
 from olheidor.persistence.observation import repository as observation_repository
 from olheidor.persistence.sweep import repository as sweep_repository
 from olheidor.persistence.watch import repository as watch_repository
@@ -43,6 +44,7 @@ from olheidor.usecase.commons.logging import get_logger
 from olheidor.usecase.commons.time import IClock, SystemClock
 from olheidor.usecase.health.checker import IHealthChecker
 from olheidor.usecase.health.telemetry import HealthTelemetry
+from olheidor.usecase.hits import service as hits_service
 from olheidor.usecase.observation import recorder as observation_recorder
 from olheidor.usecase.sweep import gateway as sweep_gateway
 from olheidor.usecase.sweep import registration as sweep_registration
@@ -103,6 +105,10 @@ class Container:
                 self.http_client,
                 settings.sources.base_urls,
             )
+        self.hit_evaluator = hits_service.EvaluateScanHits(
+            repository=hits_repository.SqlAlchemyHitRepository(),
+            transactions=self.transaction_template,
+        )
         self.sweep_service = sweep_service.SweepService(
             repository=sweep_repository.SqlAlchemySweepRepository(),
             adapters=self.source_adapters,
@@ -111,6 +117,7 @@ class Container:
                 self.transaction_template,
                 self.clock,
             ),
+            hit_evaluator=self.hit_evaluator,
             transactions=self.transaction_template,
             clock=self.clock,
         )
