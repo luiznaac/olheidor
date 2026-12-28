@@ -4,7 +4,8 @@ INSERT IGNORE INTO source (slug, name, platform, created_at) VALUES
     ('sydra', 'Sydra', 'nuvemshop', NOW(6)),
     ('muffato', 'Muffato', 'vtex', NOW(6)),
     ('festval', 'Festval', 'vtex', NOW(6)),
-    ('una', 'UNA', 'pipeimob', NOW(6));
+    ('una', 'UNA', 'pipeimob', NOW(6)),
+    ('chavesnamao', 'Chaves na Mão', 'chavesnamao', NOW(6));
 
 INSERT IGNORE INTO attribute (code, label, value_type, unit) VALUES
     ('price', 'Price', 'money', 'BRL'),

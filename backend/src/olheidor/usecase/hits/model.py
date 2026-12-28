@@ -129,7 +129,7 @@ def evaluate_scan(subject: ScanSubject) -> ScanEvaluation:
                 )
             )
             continue
-        if not _criteria_match(history.current.values, subject.criteria):
+        if not criteria_match(history.current.values, subject.criteria):
             continue
         fired = tuple(trigger for trigger in subject.triggers if _trigger_fires(trigger, history))
         if not fired:
@@ -200,10 +200,11 @@ def _deviation_percent(
     return maximum
 
 
-def _criteria_match(
+def criteria_match(
     values: ValueMap,
     criteria: Sequence[watch_model.Criterion],
 ) -> bool:
+    """Return True when every criterion matches the entity's values (criteria combine by AND)."""
     return all(_criterion_matches(values, criterion) for criterion in criteria)
 
 

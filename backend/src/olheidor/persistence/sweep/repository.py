@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from olheidor.persistence.configuration import timestamps
 from olheidor.persistence.configuration.transaction import current_session
 from olheidor.persistence.observation import entity as orm
+from olheidor.persistence.watch import repository as watch_repository
 from olheidor.usecase.commons import exceptions
 from olheidor.usecase.observation import model as observation_model
 from olheidor.usecase.sweep import model
@@ -49,7 +50,7 @@ class SqlAlchemySweepRepository:
             .scalar_subquery()
         )
         result = await session.execute(
-            sa.select(orm.SubscriptionEntity, orm.SourceEntity, orm.WatchRevisionEntity.name)
+            sa.select(orm.SubscriptionEntity, orm.SourceEntity, orm.WatchRevisionEntity)
             .join(orm.WatchEntity, orm.SubscriptionEntity.watch_id == orm.WatchEntity.id)
             .join(
                 orm.WatchRevisionEntity,
@@ -70,14 +71,15 @@ class SqlAlchemySweepRepository:
             model.DueSubscription(
                 id=subscription.id,
                 watch_id=subscription.watch_id,
-                watch_name=watch_name,
+                watch_name=revision.name,
                 source=observation_model.SourceDescriptor(
                     slug=source.slug,
                     name=source.name,
                     platform=source.platform,
                 ),
+                criteria=await watch_repository.load_criteria(session, revision.id),
             )
-            for subscription, source, watch_name in result.all()
+            for subscription, source, revision in result.all()
         ]
 
     async def begin_scan(self, subscription_id: int, *, now: datetime.datetime) -> int:

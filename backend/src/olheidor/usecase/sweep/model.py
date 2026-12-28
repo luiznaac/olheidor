@@ -6,6 +6,7 @@ import dataclasses
 import enum
 
 from olheidor.usecase.observation import model as observation_model
+from olheidor.usecase.watch import model as watch_model
 
 SCAN_DEADLINE_SECONDS = 180
 SWEEP_CRON = "0 6 * * *"
@@ -40,6 +41,7 @@ class DueSubscription:
     watch_id: int
     watch_name: str
     source: observation_model.SourceDescriptor
+    criteria: tuple[watch_model.Criterion, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True, slots=True)

@@ -6,7 +6,9 @@ from collections.abc import Callable, Mapping
 
 import httpx
 
+from olheidor.gateway.chavesnamao import adapter as chavesnamao_adapter
 from olheidor.gateway.nuvemshop import adapter as nuvemshop_adapter
+from olheidor.gateway.pipeimob import adapter as pipeimob_adapter
 from olheidor.usecase.observation import adapter as observation_adapter
 from olheidor.usecase.observation import model
 from olheidor.usecase.sweep import gateway as sweep_gateway
@@ -30,11 +32,38 @@ class SourceAdapterRegistry:
 def build_source_adapters(client: httpx.AsyncClient, base_urls: Mapping[str, str]) -> SourceAdapterRegistry:
     """Build the platform adapters the sweep resolves, keyed by source platform."""
 
-    def nuvemshop(source: model.SourceDescriptor) -> observation_adapter.ISourceAdapter:
+    def base_url_for(source: model.SourceDescriptor) -> str:
         base_url = base_urls.get(source.slug)
         if not base_url:
             msg = f"no base_url is configured for source {source.slug}"
             raise sweep_gateway.SourceNotConfiguredError(msg)
-        return nuvemshop_adapter.NuvemshopAdapter(client, store=source, base_url=base_url)
+        return base_url
 
-    return SourceAdapterRegistry({"nuvemshop": nuvemshop})
+    def nuvemshop(source: model.SourceDescriptor) -> observation_adapter.ISourceAdapter:
+        return nuvemshop_adapter.NuvemshopAdapter(
+            client,
+            store=source,
+            base_url=base_url_for(source),
+        )
+
+    def pipeimob(source: model.SourceDescriptor) -> observation_adapter.ISourceAdapter:
+        return pipeimob_adapter.PipeImobAdapter(
+            client,
+            source=source,
+            base_url=base_url_for(source),
+        )
+
+    def chavesnamao(source: model.SourceDescriptor) -> observation_adapter.ISourceAdapter:
+        return chavesnamao_adapter.ChavesNaMaoAdapter(
+            client,
+            source=source,
+            base_url=base_url_for(source),
+        )
+
+    return SourceAdapterRegistry(
+        {
+            "nuvemshop": nuvemshop,
+            "pipeimob": pipeimob,
+            "chavesnamao": chavesnamao,
+        }
+    )

@@ -103,7 +103,7 @@ class SweepService:
         try:
             async with asyncio.timeout(self._deadline_seconds):
                 adapter = self._adapters.resolve(subscription.source)
-                recorded = await self._recorder.execute(scan_id, adapter)
+                recorded = await self._recorder.execute(scan_id, adapter, subscription.criteria)
                 evaluation = await self._hit_evaluator.execute(scan_id)
             coverage = model.coverage_for(recorded.unique_entity_ids, recorded.declared_total)
             hit_count = len(evaluation.hits)

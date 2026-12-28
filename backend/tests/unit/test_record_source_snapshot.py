@@ -66,7 +66,7 @@ class FakeAdapter:
             model.AttributeDefinition(code="category", label="Category", value_type=model.ValueType.ENUM),
         )
 
-    async def read(self) -> model.SourceSnapshot:
+    async def read(self, criteria: object = ()) -> model.SourceSnapshot:
         self.read_calls += 1
         return self._snapshot
 

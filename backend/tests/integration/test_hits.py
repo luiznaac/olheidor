@@ -252,7 +252,7 @@ class ScriptedAdapter:
             ),
         )
 
-    async def read(self) -> observation_model.SourceSnapshot:
+    async def read(self, criteria: object = ()) -> observation_model.SourceSnapshot:
         reading = self._readings[self.read_calls]
         self.read_calls += 1
         return observation_model.SourceSnapshot(
