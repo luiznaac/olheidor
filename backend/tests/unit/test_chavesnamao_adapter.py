@@ -7,6 +7,7 @@ import pytest_httpserver
 
 from olheidor.gateway.chavesnamao import adapter as chavesnamao_adapter
 from olheidor.gateway.configuration import http_client
+from olheidor.gateway.sources import markup
 from olheidor.usecase.observation import model
 from olheidor.usecase.watch import model as watch_model
 from tests import fixtures
@@ -182,3 +183,43 @@ async def test_a_card_without_a_private_area_is_dropped_instead_of_failing_the_r
 
     assert snapshot.declared_total == 2
     assert [entity.source_entity_id for entity in snapshot.entities] == ["2001"]
+
+
+async def test_parses_dot_decimal_area_and_unformatted_money_from_a_card_title() -> None:
+    page = (
+        "<html><body><h1>Apartamentos à venda em Cajuru</h1>"
+        "<h2>1 imóvel encontrado</h2>"
+        '<article class="property-card" data-ref="42099695">'
+        '<a href="/imovel/apartamento-42099695">'
+        "<h3>Apartamento Garden com 2 quartos à venda, 43.74 m2 por R$429900.00 - Cajuru - Curitiba/PR</h3>"
+        "</a></article></body></html>"
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.params.get("pg", "1") != "1":
+            return httpx.Response(404, text="not found")
+        return httpx.Response(200, text=page)
+
+    criteria = fixtures.apartment_criteria(neighbourhood="Cajuru", price_max="500000")
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter = chavesnamao_adapter.ChavesNaMaoAdapter(
+            client,
+            source=fixtures.CHAVES_SOURCE,
+            base_url="https://chaves.example/apartamentos-a-venda/pr-curitiba",
+        )
+        snapshot = await adapter.read(criteria)
+
+    assert fixtures.listing_values(snapshot) == {
+        "42099695": {
+            "price": decimal.Decimal("429900.00"),
+            "area": decimal.Decimal("43.74"),
+            "neighbourhood": "Cajuru",
+            "rooms": 2,
+        }
+    }
+
+
+def test_parses_brazilian_currency_and_area_with_comma_decimals() -> None:
+    assert markup.parse_money("por R$ 1.250.000,50") == decimal.Decimal("1250000.50")
+    assert markup.parse_money("por R$ 429.000") == decimal.Decimal("429000.00")
+    assert markup.parse_area("60,50 m² privativos") == decimal.Decimal("60.50")
