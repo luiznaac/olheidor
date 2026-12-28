@@ -26,6 +26,7 @@ async def read_listing_pages(
     url: str,
     params: Mapping[str, str],
     page_param: str,
+    headers: Mapping[str, str] | None = None,
 ) -> ListingWalk:
     """Walk a portal's result pages until an empty or 404 page past the end.
 
@@ -34,6 +35,7 @@ async def read_listing_pages(
         url: The filtered result page URL (neighbourhood path facet included).
         params: Query filters sent with every page request.
         page_param: The portal's page query parameter name.
+        headers: Optional request headers sent with every page request.
 
     Returns:
         The deduplicated listing cards and the heading's declared total.
@@ -51,7 +53,7 @@ async def read_listing_pages(
         if page > _MAX_PAGES:
             msg = f"listing pages at {url} did not end after {_MAX_PAGES} pages"
             raise observation_adapter.SourceReadError(msg)
-        response = await client.get(url, params={**params, page_param: str(page)})
+        response = await client.get(url, params={**params, page_param: str(page)}, headers=headers)
         if page > 1 and response.status_code == 404:
             break
         response.raise_for_status()

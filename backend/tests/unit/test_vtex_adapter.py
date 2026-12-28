@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import asyncio
 import decimal
 import json
 from typing import Any
 
+import httpx
 import pytest
 import pytest_httpserver
 import werkzeug
@@ -273,6 +275,131 @@ async def test_pages_the_catalog_by_from_and_to_and_carries_the_resources_total(
     assert len(snapshot.entities) == 51
     assert snapshot.entities[0].source_entity_id == "10000"
     assert snapshot.entities[-1].source_entity_id == "10050"
+
+
+async def test_walks_the_remaining_pages_concurrently_once_the_total_is_known() -> None:
+    base_url = "https://muffato.example"
+    products = [_synthetic_product(index) for index in range(120)]
+    for product in products:
+        product["link"] = product["link"].replace("__BASE_URL__", base_url)
+    starts: list[int] = []
+    in_flight = 0
+    max_in_flight = 0
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal in_flight, max_in_flight
+        start = int(request.url.params["_from"])
+        starts.append(start)
+        page = products[start : start + 50]
+        if start != 0:
+            in_flight += 1
+            max_in_flight = max(max_in_flight, in_flight)
+            await asyncio.sleep(0.05)
+            in_flight -= 1
+        return httpx.Response(
+            206,
+            json=page,
+            headers={"resources": f"{start}-{start + len(page) - 1}/{len(products)}"},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter = vtex_adapter.VtexAdapter(client, store=fixtures.MUFFATO_SOURCE, base_url=base_url)
+        snapshot = await adapter.read()
+
+    assert sorted(starts) == [0, 50, 100]
+    assert max_in_flight >= 2
+    assert snapshot.declared_total == 120
+    assert [entity.source_entity_id for entity in snapshot.entities] == [str(10_000 + index) for index in range(120)]
+
+
+async def test_retries_a_transient_upstream_error_on_a_page(
+    httpserver: pytest_httpserver.HTTPServer,
+) -> None:
+    base_url = httpserver.url_for("/muffato").rstrip("/")
+    product = _synthetic_product(0)
+    product["link"] = product["link"].replace("__BASE_URL__", base_url)
+    attempts = 0
+
+    def handler(request: werkzeug.Request) -> werkzeug.Response:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return werkzeug.Response("upstream failed", status=500)
+        return werkzeug.Response(
+            json.dumps([product]),
+            status=206,
+            content_type="application/json",
+            headers={"resources": "0-0/1"},
+        )
+
+    httpserver.expect_request(
+        "/muffato/api/catalog_system/pub/products/search",
+        method="GET",
+    ).respond_with_handler(handler)
+    snapshot = await _read_at(source=fixtures.MUFFATO_SOURCE, base_url=base_url)
+
+    assert attempts == 2
+    assert [entity.source_entity_id for entity in snapshot.entities] == ["10000"]
+
+
+async def test_a_repeated_page_in_a_declared_total_walk_fails_instead_of_truncating() -> None:
+    base_url = "https://muffato.example"
+    products = [_synthetic_product(index) for index in range(120)]
+    for product in products:
+        product["link"] = product["link"].replace("__BASE_URL__", base_url)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        start = int(request.url.params["_from"])
+        page = products[:50]
+        return httpx.Response(
+            206,
+            json=page,
+            headers={"resources": f"{start}-{start + len(page) - 1}/{len(products)}"},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter = vtex_adapter.VtexAdapter(client, store=fixtures.MUFFATO_SOURCE, base_url=base_url)
+        with pytest.raises(observation_adapter.SourceReadError, match="repeated"):
+            await adapter.read()
+
+
+async def test_a_failed_page_cancels_its_sibling_page_requests(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(vtex_adapter, "_PAGE_ATTEMPTS", 1)
+    base_url = "https://muffato.example"
+    products = [_synthetic_product(index) for index in range(120)]
+    for product in products:
+        product["link"] = product["link"].replace("__BASE_URL__", base_url)
+    sibling_started = asyncio.Event()
+    sibling_cancelled = asyncio.Event()
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        start = int(request.url.params["_from"])
+        if start == 0:
+            page = products[:50]
+            return httpx.Response(
+                206,
+                json=page,
+                headers={"resources": f"0-{len(page) - 1}/{len(products)}"},
+            )
+        if start == 50:
+            await sibling_started.wait()
+            return httpx.Response(500, text="upstream failed")
+        sibling_started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            sibling_cancelled.set()
+            raise
+        raise AssertionError("the sibling page request must be cancelled")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter = vtex_adapter.VtexAdapter(client, store=fixtures.MUFFATO_SOURCE, base_url=base_url)
+        with pytest.raises(observation_adapter.SourceReadError):
+            await adapter.read()
+
+    assert sibling_cancelled.is_set()
 
 
 async def test_raises_source_read_error_when_the_catalog_call_fails(

@@ -34,6 +34,7 @@ async def test_declares_the_apartment_attributes_it_supplies(
     assert attributes["area"].value_type is model.ValueType.AREA
     assert attributes["area"].unit == "m2"
     assert adapter.descriptor == fixtures.CHAVES_SOURCE
+    assert adapter.read_path == "/apartamentos-a-venda/pr-curitiba/<bairro>/ → ?pg=N"
 
 
 async def test_sweeps_the_neighbourhood_path_facet_filtering_price_and_area_locally(
@@ -72,7 +73,7 @@ async def test_sweeps_the_neighbourhood_path_facet_filtering_price_and_area_loca
         },
     }
     assert [request["path"] for request in requests] == [
-        "/apartamentos-a-venda/pr-curitiba/agua-verde",
+        "/apartamentos-a-venda/pr-curitiba/agua-verde/",
     ] * 3
     assert [request["query"] for request in requests] == [{"pg": "1"}, {"pg": "2"}, {"pg": "3"}]
     assert snapshot.entities[0].url.endswith("/imovel/apartamento-rua-esmeralda-2001")
@@ -93,4 +94,4 @@ async def test_room_count_narrows_the_path_facet_when_the_watch_names_one(
         )
         await adapter.read(criteria)
 
-    assert requests[0]["path"] == "/apartamentos-a-venda/pr-curitiba/agua-verde/2-quartos"
+    assert requests[0]["path"] == "/apartamentos-a-venda/pr-curitiba/agua-verde/2-quartos/"

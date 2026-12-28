@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import urllib.parse
+
 import httpx
 
 from olheidor.gateway.sources import apartments, pagination
@@ -32,10 +34,13 @@ class ChavesNaMaoAdapter:
 
     @property
     def read_path(self) -> str:
-        return "/apartamentos-a-venda/pr-curitiba/<bairro> → ?pg=N"
+        return "/apartamentos-a-venda/pr-curitiba/<bairro>/ → ?pg=N"
 
     async def read(self, criteria: watch_model.Criteria = ()) -> model.SourceSnapshot:
         """Read the neighbourhood path facet, filtering price and area locally (robots.txt waived).
+
+        The facet URL carries a trailing slash because the portal redirects a slashless path and the shared
+        HTTP client does not follow redirects.
 
         Args:
             criteria: The watch criteria mapped onto the neighbourhood/room path facets and local filters.
@@ -72,7 +77,14 @@ class ChavesNaMaoAdapter:
 
 
 def _facet_url(base_url: str, criteria: watch_model.Criteria) -> str:
+    url = base_url
     rooms = apartments.room_count(criteria)
-    if rooms is None:
-        return base_url
-    return apartments.append_path_facet(base_url, f"{rooms}-quartos")
+    if rooms is not None:
+        url = apartments.append_path_facet(url, f"{rooms}-quartos")
+    return _with_trailing_slash(url)
+
+
+def _with_trailing_slash(url: str) -> str:
+    parts = urllib.parse.urlsplit(url)
+    path = parts.path if parts.path.endswith("/") else f"{parts.path}/"
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, path, parts.query, parts.fragment))

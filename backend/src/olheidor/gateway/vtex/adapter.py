@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import decimal
 import re
 from typing import Any
@@ -16,7 +17,14 @@ from olheidor.usecase.watch import model as watch_model
 
 _SEARCH_PATH = "/api/catalog_system/pub/products/search"
 _PAGE_SIZE = 50
+_PAGE_CONCURRENCY = 8
+_PAGE_ATTEMPTS = 3
+_RETRY_BASE_DELAY_SECONDS = 0.25
+_RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 _RESOURCES_TOTAL = re.compile(r"^[^/]+/(\d+)$")
+
+type JsonObject = dict[str, Any]
+
 _ATTRIBUTES = (
     source_attributes.PRICE,
     source_attributes.LIST_PRICE,
@@ -57,39 +65,80 @@ class VtexAdapter(source_base.HttpSourceAdapter):
         )
 
 
-async def _catalog(client: httpx.AsyncClient, base_url: str) -> tuple[list[dict[str, Any]], int | None]:
-    products: list[dict[str, Any]] = []
+async def _catalog(client: httpx.AsyncClient, base_url: str) -> tuple[list[JsonObject], int | None]:
+    first_page, declared_total = await _search_page(client, base_url, 0)
+    if declared_total is None:
+        return await _walk_without_total(client, base_url, first_page)
+    page_count = (declared_total + _PAGE_SIZE - 1) // _PAGE_SIZE
+    pages = [first_page]
+    if page_count > 1:
+        semaphore = asyncio.Semaphore(_PAGE_CONCURRENCY)
+
+        async def read_page(index: int) -> list[Any]:
+            async with semaphore:
+                page, page_total = await _search_page(client, base_url, index * _PAGE_SIZE)
+            if page_total is not None and page_total != declared_total:
+                raise observation_adapter.SourceReadError("vtex search resources total changed between pages")
+            return page
+
+        tasks = [asyncio.create_task(read_page(index)) for index in range(1, page_count)]
+        try:
+            later_pages = await asyncio.gather(*tasks)
+        except BaseException:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
+        pages.extend(later_pages)
+    products: list[JsonObject] = []
     seen_product_ids: set[str] = set()
-    declared_total: int | None = None
+    for page in pages:
+        new_products = _collect_products(page, products, seen_product_ids)
+        if len(page) >= _PAGE_SIZE and new_products == 0:
+            raise observation_adapter.SourceReadError("vtex search repeated a page without advancing")
+    return products, declared_total
+
+
+async def _walk_without_total(
+    client: httpx.AsyncClient,
+    base_url: str,
+    first_page: list[Any],
+) -> tuple[list[JsonObject], None]:
+    products: list[JsonObject] = []
+    seen_product_ids: set[str] = set()
+    page = first_page
     start = 0
     while True:
-        page, page_total = await _search_page(client, base_url, start)
-        if declared_total is None:
-            declared_total = page_total
-        elif page_total is not None and page_total != declared_total:
-            raise observation_adapter.SourceReadError("vtex search resources total changed between pages")
         if not page:
             break
-        new_products = 0
-        for product in page:
-            if not isinstance(product, dict):
-                raise observation_adapter.SourceReadError("vtex search returned a product that is not an object")
-            product_id = product.get("productId")
-            if product_id is not None:
-                key = str(product_id)
-                if key in seen_product_ids:
-                    continue
-                seen_product_ids.add(key)
-            products.append(product)
-            new_products += 1
+        new_products = _collect_products(page, products, seen_product_ids)
         start += len(page)
         if len(page) < _PAGE_SIZE:
             break
-        if declared_total is not None and start >= declared_total:
-            break
         if new_products == 0:
             raise observation_adapter.SourceReadError("vtex search repeated a page without advancing")
-    return products, declared_total
+        page, _ = await _search_page(client, base_url, start)
+    return products, None
+
+
+def _collect_products(
+    page: list[Any],
+    products: list[JsonObject],
+    seen_product_ids: set[str],
+) -> int:
+    new_products = 0
+    for product in page:
+        if not isinstance(product, dict):
+            raise observation_adapter.SourceReadError("vtex search returned a product that is not an object")
+        product_id = product.get("productId")
+        if product_id is not None:
+            key = str(product_id)
+            if key in seen_product_ids:
+                continue
+            seen_product_ids.add(key)
+        products.append(product)
+        new_products += 1
+    return new_products
 
 
 async def _search_page(
@@ -97,11 +146,7 @@ async def _search_page(
     base_url: str,
     start: int,
 ) -> tuple[list[Any], int | None]:
-    response = await client.get(
-        f"{base_url}{_SEARCH_PATH}",
-        params={"_from": start, "_to": start + _PAGE_SIZE - 1},
-    )
-    response.raise_for_status()
+    response = await _search_response(client, base_url, start)
     try:
         payload = response.json()
     except ValueError as error:
@@ -109,6 +154,21 @@ async def _search_page(
     if not isinstance(payload, list):
         raise observation_adapter.SourceReadError("vtex search response is not a list")
     return payload, _resources_total(response.headers.get("resources"))
+
+
+async def _search_response(client: httpx.AsyncClient, base_url: str, start: int) -> httpx.Response:
+    attempt = 0
+    while True:
+        response = await client.get(
+            f"{base_url}{_SEARCH_PATH}",
+            params={"_from": start, "_to": start + _PAGE_SIZE - 1},
+        )
+        if response.status_code in _RETRY_STATUSES and attempt < _PAGE_ATTEMPTS - 1:
+            attempt += 1
+            await asyncio.sleep(_RETRY_BASE_DELAY_SECONDS * attempt)
+            continue
+        response.raise_for_status()
+        return response
 
 
 def _resources_total(raw: str | None) -> int | None:
@@ -120,7 +180,7 @@ def _resources_total(raw: str | None) -> int | None:
     return int(match.group(1))
 
 
-def _entities(products: list[dict[str, Any]], base_url: str) -> tuple[model.EntityObservation, ...]:
+def _entities(products: list[JsonObject], base_url: str) -> tuple[model.EntityObservation, ...]:
     entities: list[model.EntityObservation] = []
     seen_item_ids: set[str] = set()
     for product in products:
@@ -157,14 +217,14 @@ def _entities(products: list[dict[str, Any]], base_url: str) -> tuple[model.Enti
     return tuple(entities)
 
 
-def _product_name(product: dict[str, Any]) -> str:
+def _product_name(product: JsonObject) -> str:
     name = product.get("productName")
     if not isinstance(name, str) or not name.strip():
         raise observation_adapter.SourceReadError("vtex product has no productName")
     return name.strip()
 
 
-def _product_url(product: dict[str, Any], base_url: str) -> str:
+def _product_url(product: JsonObject, base_url: str) -> str:
     link = product.get("link")
     if isinstance(link, str) and link:
         return link
@@ -174,7 +234,7 @@ def _product_url(product: dict[str, Any], base_url: str) -> str:
     raise observation_adapter.SourceReadError("vtex product has no link or linkText")
 
 
-def _category(product: dict[str, Any]) -> str | None:
+def _category(product: JsonObject) -> str | None:
     categories = product.get("categories")
     if categories is None:
         return None
@@ -188,11 +248,11 @@ def _category(product: dict[str, Any]) -> str | None:
     return None
 
 
-def _offer(item: dict[str, Any]) -> dict[str, Any]:
+def _offer(item: JsonObject) -> JsonObject:
     sellers = item.get("sellers")
     if not isinstance(sellers, list):
         raise observation_adapter.SourceReadError("vtex item sellers is not a list")
-    chosen: dict[str, Any] | None = None
+    chosen: JsonObject | None = None
     for seller in sellers:
         if not isinstance(seller, dict):
             continue
@@ -221,7 +281,7 @@ def _money(raw: Any, field: str) -> decimal.Decimal:
     return amount.quantize(decimal.Decimal("0.01"))
 
 
-def _list_price(offer: dict[str, Any]) -> decimal.Decimal | None:
+def _list_price(offer: JsonObject) -> decimal.Decimal | None:
     for field in ("ListPrice", "PriceWithoutDiscount"):
         raw = offer.get(field)
         if raw is None:
@@ -232,14 +292,14 @@ def _list_price(offer: dict[str, Any]) -> decimal.Decimal | None:
     return None
 
 
-def _unit(item: dict[str, Any]) -> str:
+def _unit(item: JsonObject) -> str:
     unit = item.get("measurementUnit")
     if not isinstance(unit, str) or not unit.strip():
         raise observation_adapter.SourceReadError("vtex item has no measurementUnit")
     return unit.strip()
 
 
-def _item_title(product_name: str, item: dict[str, Any]) -> str:
+def _item_title(product_name: str, item: JsonObject) -> str:
     item_name = item.get("name")
     if isinstance(item_name, str) and item_name.strip() and item_name.strip() != product_name:
         return f"{product_name} — {item_name.strip()}"
