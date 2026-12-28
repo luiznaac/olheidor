@@ -49,7 +49,7 @@ class ChavesNaMaoAdapter:
             The locally-matching listing entities plus the bairro heading's declared total.
 
         Raises:
-            SourceReadError: If a page cannot be read, declares no total, or its total changes between pages.
+            SourceReadError: If a page cannot be read, no page declares a total, or a repeated page never ends.
         """
         criterion_neighbourhood = apartments.neighbourhood_value(criteria)
         url = _facet_url(apartments.neighbourhood_url(self._base_url, criterion_neighbourhood), criteria)

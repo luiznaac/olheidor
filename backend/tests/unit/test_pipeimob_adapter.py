@@ -175,7 +175,33 @@ async def test_a_repeated_result_page_fails_instead_of_closing_complete(
             await adapter.read()
 
 
-async def test_missing_totals_and_changed_totals_fail_the_read(
+def _property_page(card_id: str, total: int) -> str:
+    return (
+        "<html><body><h1>Apartamentos à venda em Água Verde</h1>"
+        f"<h2>{total} imóveis encontrados</h2>"
+        f'<article class="property-card" data-ref="{card_id}">'
+        f'<a href="/imovel/apartamento-{card_id}"><h3>Apartamento {card_id}</h3></a>'
+        '<p class="price">R$ 450.000</p><p class="details">60 m² · 2 quartos</p>'
+        "</article></body></html>"
+    )
+
+
+async def test_a_drifting_total_keeps_walking_and_reports_the_highest_total(
+    httpserver: pytest_httpserver.HTTPServer,
+) -> None:
+    base_url = fixtures.register_pipeimob_portal(
+        httpserver,
+        pages={1: _property_page("9001", 3), 2: _property_page("9002", 4)},
+    )
+    async with http_client.build_http_client() as client:
+        adapter = pipeimob_adapter.PipeImobAdapter(client, source=fixtures.UNA_SOURCE, base_url=base_url)
+        snapshot = await adapter.read(_criteria())
+
+    assert snapshot.declared_total == 4
+    assert [entity.source_entity_id for entity in snapshot.entities] == ["9001", "9002"]
+
+
+async def test_a_missing_total_fails_the_read(
     httpserver: pytest_httpserver.HTTPServer,
 ) -> None:
     base_url = fixtures.register_pipeimob_portal(

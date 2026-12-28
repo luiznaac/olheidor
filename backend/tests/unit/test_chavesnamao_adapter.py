@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import decimal
 
+import httpx
 import pytest_httpserver
 
 from olheidor.gateway.chavesnamao import adapter as chavesnamao_adapter
@@ -95,3 +96,58 @@ async def test_room_count_narrows_the_path_facet_when_the_watch_names_one(
         await adapter.read(criteria)
 
     assert requests[0]["path"] == "/apartamentos-a-venda/pr-curitiba/agua-verde/2-quartos/"
+
+
+def _listing_page(card_id: str, total: int) -> str:
+    return (
+        "<html><body><h1>Apartamentos à venda em Água Verde</h1>"
+        f"<h2>{total} imóveis encontrados</h2>"
+        f'<article class="property-card" data-ref="{card_id}">'
+        f'<a href="/imovel/apartamento-{card_id}"><h3>Apartamento {card_id}</h3></a>'
+        '<p class="price">R$ 450.000</p><p class="details">60 m² · 2 quartos</p>'
+        "</article></body></html>"
+    )
+
+
+async def test_a_drifting_total_keeps_walking_and_reports_the_latest_total() -> None:
+    pages = {1: _listing_page("2001", 3), 2: _listing_page("2002", 4)}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        page = int(request.url.params.get("pg", "1"))
+        if page not in pages:
+            return httpx.Response(404, text="not found")
+        return httpx.Response(200, text=pages[page])
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter = chavesnamao_adapter.ChavesNaMaoAdapter(
+            client,
+            source=fixtures.CHAVES_SOURCE,
+            base_url="https://chaves.example/apartamentos-a-venda/pr-curitiba",
+        )
+        snapshot = await adapter.read(_criteria())
+
+    assert snapshot.declared_total == 4
+    assert [entity.source_entity_id for entity in snapshot.entities] == ["2001", "2002"]
+
+
+async def test_a_blocked_deep_page_ends_the_walk_keeping_the_cards_read() -> None:
+    requested_pages: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        page = int(request.url.params.get("pg", "1"))
+        requested_pages.append(page)
+        if page == 1:
+            return httpx.Response(200, text=_listing_page("2001", 5))
+        return httpx.Response(403, text="blocked")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter = chavesnamao_adapter.ChavesNaMaoAdapter(
+            client,
+            source=fixtures.CHAVES_SOURCE,
+            base_url="https://chaves.example/apartamentos-a-venda/pr-curitiba",
+        )
+        snapshot = await adapter.read(_criteria())
+
+    assert requested_pages == [1, 2]
+    assert snapshot.declared_total == 5
+    assert [entity.source_entity_id for entity in snapshot.entities] == ["2001"]

@@ -30,6 +30,10 @@ async def read_listing_pages(
 ) -> ListingWalk:
     """Walk a portal's result pages until an empty or 404 page past the end.
 
+    A page whose declared total drifts during the walk (a live portal adds or removes a listing) does not
+    fail the read; the latest declared total is returned so coverage closes only when the count matches it.
+    A 403 on a later page ends the walk, keeping the cards already read (a portal's WAF blocking deep paging).
+
     Args:
         client: The shared async HTTP client.
         url: The filtered result page URL (neighbourhood path facet included).
@@ -41,7 +45,7 @@ async def read_listing_pages(
         The deduplicated listing cards and the heading's declared total.
 
     Raises:
-        SourceReadError: If a page declares no total, the total changes between pages or paging never ends.
+        SourceReadError: If no page declares a total, paging repeats or paging never ends.
         httpx.HTTPError: If a page request fails.
     """
     collected: list[markup.ListingCard] = []
@@ -54,7 +58,7 @@ async def read_listing_pages(
             msg = f"listing pages at {url} did not end after {_MAX_PAGES} pages"
             raise observation_adapter.SourceReadError(msg)
         response = await client.get(url, params={**params, page_param: str(page)}, headers=headers)
-        if page > 1 and response.status_code == 404:
+        if page > 1 and response.status_code in {403, 404}:
             break
         response.raise_for_status()
         document = markup.parse_document(response.text)
@@ -62,9 +66,6 @@ async def read_listing_pages(
             neighbourhood = markup.neighbourhood_from_heading(document)
         page_total = markup.declared_total(document)
         if page_total is not None:
-            if declared_total is not None and declared_total != page_total:
-                msg = f"listing total at {url} changed between pages ({declared_total} to {page_total})"
-                raise observation_adapter.SourceReadError(msg)
             declared_total = page_total
         elif declared_total is None:
             msg = f"listing page at {url} declares no total"
