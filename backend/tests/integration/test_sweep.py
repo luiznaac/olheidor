@@ -25,10 +25,6 @@ NEXT_DAY = datetime.datetime(2026, 12, 29, 6, 0, tzinfo=datetime.UTC)
 SHOP_A = observation_model.SourceDescriptor(slug="shop-a", name="Shop A", platform="nuvemshop")
 
 
-def _naive(instant: datetime.datetime) -> datetime.datetime:
-    return instant.astimezone(datetime.UTC).replace(tzinfo=None)
-
-
 async def _source_ids(container: application_container.Container) -> dict[str, int]:
     rows = await fixtures.query_rows(container, "SELECT id, slug FROM source")
     return {str(row["slug"]): int(row["id"]) for row in rows}
@@ -41,14 +37,14 @@ async def _seed_subscriptions(container: application_container.Container, *, now
             sa.text(
                 "INSERT INTO watch (id, paused, created_at, updated_at) VALUES (1, 0, :now, :now), (2, 1, :now, :now)"
             ),
-            {"now": _naive(now)},
+            {"now": fixtures.naive_time(now)},
         )
         await conn.execute(
             sa.text(
                 "INSERT INTO watch_revision (watch_id, revision, name, concern, created_at) VALUES "
                 "(1, 1, 'Watch 1', 'coffee', :now), (2, 1, 'Watch 2', 'coffee', :now)"
             ),
-            {"now": _naive(now)},
+            {"now": fixtures.naive_time(now)},
         )
         await conn.execute(
             sa.text(
@@ -62,8 +58,8 @@ async def _seed_subscriptions(container: application_container.Container, *, now
                 "shop_a": sources["shop-a"],
                 "shop_b": sources["shop-b"],
                 "shop_c": sources["shop-c"],
-                "now": _naive(now),
-                "future": _naive(NEXT_DAY),
+                "now": fixtures.naive_time(now),
+                "future": fixtures.naive_time(NEXT_DAY),
             },
         )
 
@@ -93,7 +89,7 @@ async def test_begin_scan_closes_a_stale_running_scan_and_finish_sets_the_next_c
                 "INSERT INTO scan (id, subscription_id, started_at, status, hit_count) "
                 "VALUES (1, 1, :started, 'RUNNING', 0)"
             ),
-            {"started": _naive(started)},
+            {"started": fixtures.naive_time(started)},
         )
     repository = sweep_repository.SqlAlchemySweepRepository()
 
@@ -104,11 +100,11 @@ async def test_begin_scan_closes_a_stale_running_scan_and_finish_sets_the_next_c
     assert new_scan_id != 1
     assert stale["status"] == "FAILURE"
     assert stale["coverage"] == "PARTIAL"
-    assert stale["finished_at"] == _naive(NOW)
+    assert stale["finished_at"] == fixtures.naive_time(NOW)
     assert stale["duration_ms"] == 30000
     assert stale["error_message"] == sweep_model.STALE_SCAN_ERROR
     assert spawned["status"] == "RUNNING"
-    assert spawned["started_at"] == _naive(NOW)
+    assert spawned["started_at"] == fixtures.naive_time(NOW)
     assert spawned["finished_at"] is None
 
     await container.transaction_template.execute(
@@ -127,7 +123,7 @@ async def test_begin_scan_closes_a_stale_running_scan_and_finish_sets_the_next_c
     still_due = (await fixtures.query_rows(container, "SELECT next_scan_at FROM subscription WHERE id = 1"))[0]
     assert late_stale["status"] == "FAILURE"
     assert late_stale["hit_count"] == 0
-    assert still_due["next_scan_at"] == _naive(NOW)
+    assert still_due["next_scan_at"] == fixtures.naive_time(NOW)
 
     finished_at = NOW + datetime.timedelta(seconds=5)
     await container.transaction_template.execute(
@@ -146,11 +142,11 @@ async def test_begin_scan_closes_a_stale_running_scan_and_finish_sets_the_next_c
     subscription = (await fixtures.query_rows(container, "SELECT next_scan_at FROM subscription WHERE id = 1"))[0]
     assert finished["status"] == "SUCCESS"
     assert finished["coverage"] == "COMPLETE"
-    assert finished["finished_at"] == _naive(finished_at)
+    assert finished["finished_at"] == fixtures.naive_time(finished_at)
     assert finished["duration_ms"] == 5000
     assert finished["hit_count"] == 3
     assert finished["error_message"] is None
-    assert subscription["next_scan_at"] == _naive(NEXT_DAY)
+    assert subscription["next_scan_at"] == fixtures.naive_time(NEXT_DAY)
 
 
 async def test_a_sweep_scans_every_due_subscription_once_and_closes_a_stale_running_scan(
@@ -170,7 +166,7 @@ async def test_a_sweep_scans_every_due_subscription_once_and_closes_a_stale_runn
                     "INSERT INTO scan (id, subscription_id, started_at, status, hit_count) "
                     "VALUES (1, 1, :started, 'RUNNING', 0), (2, 2, :started, 'RUNNING', 0)"
                 ),
-                {"started": _naive(NOW - datetime.timedelta(seconds=30))},
+                {"started": fixtures.naive_time(NOW - datetime.timedelta(seconds=30))},
             )
 
         summary = await container.sweep_service.run()
@@ -190,7 +186,7 @@ async def test_a_sweep_scans_every_due_subscription_once_and_closes_a_stale_runn
         assert len(observations) == 2
         assert {row["scan_id"] for row in observations} == {scans[2]["id"]}
         subscription = (await fixtures.query_rows(container, "SELECT next_scan_at FROM subscription WHERE id = 1"))[0]
-        assert subscription["next_scan_at"] == _naive(NEXT_DAY)
+        assert subscription["next_scan_at"] == fixtures.naive_time(NEXT_DAY)
 
         again = await container.sweep_service.run()
         assert again == sweep_model.SweepSummary(scanned=0, succeeded=0, failed=0)
@@ -235,7 +231,7 @@ async def test_a_scan_past_the_deadline_records_failure_and_partial_coverage(
         assert scan["status"] == "FAILURE"
         assert scan["coverage"] == "PARTIAL"
         assert scan["error_message"] == sweep_model.SCAN_DEADLINE_ERROR
-        assert scan["finished_at"] == _naive(NOW)
+        assert scan["finished_at"] == fixtures.naive_time(NOW)
     finally:
         await container.aclose()
 
