@@ -1,0 +1,19 @@
+{
+  "products": [
+    {
+      "id": 7002,
+      "title": "Prosa Tradicional",
+      "handle": "prosa-tradicional",
+      "product_type": "",
+      "variants": [
+        {
+          "id": 8003,
+          "title": "",
+          "sku": "PROSAT",
+          "price": "39.90",
+          "compare_at_price": "39.90"
+        }
+      ]
+    }
+  ]
+}

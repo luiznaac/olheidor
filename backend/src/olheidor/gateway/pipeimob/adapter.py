@@ -32,6 +32,10 @@ class PipeImobAdapter:
     def attributes(self) -> tuple[model.AttributeDefinition, ...]:
         return apartments.APARTMENT_ATTRIBUTES
 
+    @property
+    def read_path(self) -> str:
+        return "/imoveis/curitiba/<bairro> → ?pagina=N"
+
     async def read(self, criteria: watch_model.Criteria = ()) -> model.SourceSnapshot:
         """Read the filtered, paged UNA result grid and drop development floor-price cards.
 

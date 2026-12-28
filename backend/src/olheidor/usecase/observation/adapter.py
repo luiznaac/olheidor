@@ -24,6 +24,11 @@ class ISourceAdapter(Protocol):
         """Declare the attributes this source supplies (its coverage)."""
         ...
 
+    @property
+    def read_path(self) -> str:
+        """Declare the read path this adapter uses to reach the source."""
+        ...
+
     async def read(self, criteria: watch_model.Criteria = ()) -> model.SourceSnapshot:
         """Read the source and return its entity observations, narrowed by the watch criteria."""
         ...

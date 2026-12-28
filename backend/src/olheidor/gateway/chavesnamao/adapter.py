@@ -30,6 +30,10 @@ class ChavesNaMaoAdapter:
     def attributes(self) -> tuple[model.AttributeDefinition, ...]:
         return apartments.APARTMENT_ATTRIBUTES
 
+    @property
+    def read_path(self) -> str:
+        return "/apartamentos-a-venda/pr-curitiba/<bairro> → ?pg=N"
+
     async def read(self, criteria: watch_model.Criteria = ()) -> model.SourceSnapshot:
         """Read the neighbourhood path facet, filtering price and area locally (robots.txt waived).
 
